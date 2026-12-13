@@ -10,6 +10,8 @@ import com.tpms.app.data.repository.TpmsRepository
 import com.tpms.app.data.settings.SettingsStore
 import com.tpms.app.domain.AlertPresentation
 import com.tpms.app.domain.AlertPresentation.Entry
+import com.tpms.app.domain.PressureTemperature
+import com.tpms.app.domain.WheelLayout
 import com.tpms.app.domain.model.AlertLevel
 import com.tpms.app.domain.model.AlertType
 import com.tpms.app.domain.model.TireSensor
@@ -62,7 +64,7 @@ class AlertCoordinator @Inject constructor(
 
     /** What the overlay shows now, so an unchanged plan does not rebuild it (and restart the pulse). */
     private var shownWindow: Pair<List<AlertOverlayController.Row>, Boolean>? = null
-    private var shownBanner: List<AlertOverlayController.Row>? = null
+    private var shownBanner: Pair<List<AlertOverlayController.Row>, String?>? = null
 
     private val _faultUnacknowledged = MutableStateFlow(false)
 
@@ -131,6 +133,12 @@ class AlertCoordinator @Inject constructor(
         recompute()
     }
 
+    /** «Не повторять»: «Понятно», and no reminders of the faults shown until the trip ends. */
+    fun doNotRepeat() {
+        state = AlertPresentation.doNotRepeat(state, System.currentTimeMillis(), settingsStore.alertReminderMs.value)
+        recompute()
+    }
+
     /** «Без звука 30 мин»: attention only. */
     fun muteAttention() {
         state = AlertPresentation.muteAttention(state, System.currentTimeMillis())
@@ -159,7 +167,7 @@ class AlertCoordinator @Inject constructor(
             overlay.showFault(listOf(sample), unacknowledged = true, faultActive = true, onAcknowledge = ::closeTest, onOpen = ::closeTest)
                 .also { shownWindow = null }
         } else {
-            overlay.showBanner(listOf(sample), ::closeTest).also { shownBanner = null }
+            overlay.showBanner(listOf(sample), onDismiss = ::closeTest).also { shownBanner = null }
         }
         sound.play(if (level == AlertLevel.FAULT) AlertPresentation.Sound.FAULT else AlertPresentation.Sound.ATTENTION)
         return shown
@@ -200,7 +208,7 @@ class AlertCoordinator @Inject constructor(
                 overlay.showFault(rows, plan.windowUnacknowledged, faultActive, onAcknowledge = { acknowledge() }, onOpen = {
                     acknowledge()
                     runCatching { context.startActivity(MainActivity.newIntent(context)) }
-                }).also { shownWindow = if (it) wanted else null }
+                }, onDoNotRepeat = { doNotRepeat() }).also { shownWindow = if (it) wanted else null }
             }
         } else if (shownWindow != null) {
             // Hidden, not closed: the screen is off or the window turned off; the state keeps it open.
@@ -210,8 +218,9 @@ class AlertCoordinator @Inject constructor(
 
         val banner = plan.banner
         if (banner != null) {
-            val rows = banner.map { rowOf(it) } + plan.bannerResolved.map { resolvedRow(it) }
-            if (rows != shownBanner && overlay.showBanner(rows) { dismissBanner() }) shownBanner = rows
+            val rows = groupedRows(banner.map { rowOf(it) }) + plan.bannerResolved.map { resolvedRow(it) }
+            val hint = coldHint(banner)
+            if ((rows to hint) != shownBanner && overlay.showBanner(rows, hint) { dismissBanner() }) shownBanner = rows to hint
         } else if (shownBanner != null) {
             overlay.hideBanner()
             shownBanner = null
@@ -251,7 +260,45 @@ class AlertCoordinator @Inject constructor(
         val type = alertType ?: return null
         // BATTERY_LOW stays on screen only (no window, no signal).
         if (type == AlertType.BATTERY_LOW) return null
-        return AlertPresentation.WheelAlert(id, type, alertLevel ?: AlertLevel.ATTENTION, pressureKpa)
+        // The spare: a line in the banner, no signal.
+        return AlertPresentation.WheelAlert(id, type, alertLevel ?: AlertLevel.ATTENTION, pressureKpa, quiet = WheelLayout.isSpare(this))
+    }
+
+    /**
+     * Banner rows of one alert type on several wheels become one line: «Низкое давление: Переднее
+     * левое, Заднее правое».
+     */
+    private fun groupedRows(rows: List<AlertOverlayController.Row>): List<AlertOverlayController.Row> =
+        rows.groupBy { it.subtitle }.flatMap { (subtitle, group) ->
+            if (group.size < 2) {
+                group
+            } else {
+                val wheels = group.joinToString(", ") { it.title }
+                listOf(
+                    group.first().copy(
+                        key = group.joinToString(",") { it.key },
+                        slot = null,
+                        title = context.getString(R.string.alert_banner_group_format, subtitle, wheels),
+                        subtitle = "",
+                        value = null,
+                        detail = null
+                    )
+                )
+            }
+        }
+
+    /**
+     * Low pressure on every road wheel alike (spread at one temperature within [COLD_SPREAD_KPA]):
+     * most likely the cold, not four punctures.
+     */
+    private fun coldHint(banner: List<Entry>): String? {
+        val road = repository.wheels.value.filterKeys { it != WheelLayout.SPARE_SLOT }.values
+        if (road.size < MIN_COLD_WHEELS) return null
+        val lowKeys = banner.filter { it.type == AlertType.LOW_PRESSURE }.map { it.key }.toSet()
+        if (!road.all { it.id in lowKeys && it.pressureKpa.isFinite() }) return null
+        val atOneTemperature = road.map { PressureTemperature.atReference(it.pressureKpa, it.temperatureCelsius) }
+        if (atOneTemperature.max() - atOneTemperature.min() > COLD_SPREAD_KPA) return null
+        return context.getString(R.string.alert_banner_cold_hint)
     }
 
     /** Row of an alert that cleared while its window was open: the wheel, "в норме". */
@@ -289,7 +336,7 @@ class AlertCoordinator @Inject constructor(
                 value = null,
                 detail = null,
                 advice = null,
-                fault = true
+                fault = entry.level == AlertLevel.FAULT
             )
         }
         val placed = repository.wheels.value.entries.firstOrNull { it.value.id == entry.key }
@@ -300,8 +347,15 @@ class AlertCoordinator @Inject constructor(
         val value = sensor?.takeIf { type != AlertType.SENSOR_LOST && it.pressureKpa.isFinite() }?.let {
             "${unit.formatFromKpa(it.pressureKpa)} $unitLabel · ${it.temperatureCelsius.roundToInt()} °C"
         }
-        val detail = sensor?.recentDropKpa?.takeIf { type == AlertType.PRESSURE_DROP && it > 0f }?.let {
-            context.getString(R.string.alert_window_drop_format, "${unit.formatFromKpa(it)} $unitLabel")
+        val detail = when (type) {
+            AlertType.PRESSURE_DROP -> sensor?.recentDropKpa?.takeIf { it > 0f }?.let {
+                context.getString(R.string.alert_window_drop_format, "${unit.formatFromKpa(it)} $unitLabel")
+            }
+            // Lower than the other wheel of the axle: show that wheel's pressure next to it.
+            AlertType.AXLE_GAP -> placed?.key?.let { AXLE_MATES[it] }?.let { repository.wheels.value[it] }
+                ?.takeIf { it.pressureKpa.isFinite() }
+                ?.let { mate -> context.getString(R.string.alert_window_mate_format, "${unit.formatFromKpa(mate.pressureKpa)} $unitLabel") }
+            else -> null
         }
         return AlertOverlayController.Row(
             key = entry.key,
@@ -310,12 +364,15 @@ class AlertCoordinator @Inject constructor(
             subtitle = type.cardLabel(context),
             value = value,
             detail = detail,
-            advice = context.getString(type.adviceRes()),
+            advice = context.getString(type.adviceRes(entry.level)),
             fault = entry.level == AlertLevel.FAULT
         )
     }
 
     companion object {
         private const val MIN_TICK_MS = 250L
+        private const val MIN_COLD_WHEELS = 4
+        private const val COLD_SPREAD_KPA = 20f
+        private val AXLE_MATES = mapOf("FL" to "FR", "FR" to "FL", "RL" to "RR", "RR" to "RL")
     }
 }

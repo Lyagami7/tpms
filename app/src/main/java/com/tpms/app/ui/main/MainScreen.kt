@@ -70,6 +70,7 @@ import java.util.Locale
 fun MainScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToDebug: () -> Unit,
+    onNavigateToSensors: () -> Unit = onNavigateToSettings,
     viewModel: MainViewModel = hiltViewModel()
 ) {
     val embedded = LocalEmbeddedWindow.current
@@ -122,7 +123,8 @@ fun MainScreen(
             onNavigateToDebug = onNavigateToDebug,
             showDebug = uiState.advancedMode && uiState.debugToolsEnabled,
             onWheelClick = { label, sensor -> selectedWheel = label to sensor },
-            onAcknowledge = if (faultUnacknowledged) viewModel::acknowledgeAlert else null
+            onAcknowledge = if (faultUnacknowledged) viewModel::acknowledgeAlert else null,
+            onAssignSensor = onNavigateToSensors
         )
     }
 
@@ -147,7 +149,8 @@ private fun MainScreenScaffold(
     onNavigateToDebug: () -> Unit,
     showDebug: Boolean,
     onWheelClick: (String, TireSensor?) -> Unit,
-    onAcknowledge: (() -> Unit)?
+    onAcknowledge: (() -> Unit)?,
+    onAssignSensor: () -> Unit
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -209,6 +212,7 @@ private fun MainScreenScaffold(
                 uiState = uiState,
                 onWheelClick = onWheelClick,
                 onAcknowledge = onAcknowledge,
+                onAssignSensor = onAssignSensor,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -222,12 +226,14 @@ private fun MainDashboardBody(
     uiState: MainUiState,
     onWheelClick: (String, TireSensor?) -> Unit,
     onAcknowledge: (() -> Unit)?,
+    onAssignSensor: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        uiState.newSensorId?.let { id -> NewSensorHint(id, onAssignSensor) }
         (uiState.tpmsState as? TpmsState.Alert)?.let { alert ->
             val slot = MainUiHealth.wheelLabelOf(uiState, alert.sensor)
             AlertBanner(
@@ -249,6 +255,29 @@ private fun MainDashboardBody(
                 .weight(1f)
                 .fillMaxWidth()
         )
+    }
+}
+
+/** Quiet hint: a sensor is heard but sits on no wheel while a wheel has none (new wheels, a new sensor). */
+@Composable
+private fun NewSensorHint(sensorId: String, onAssign: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.main_new_sensor_hint, sensorId),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Button(onClick = onAssign, modifier = Modifier.padding(start = 12.dp)) {
+            Text(stringResource(R.string.main_new_sensor_action))
+        }
     }
 }
 
@@ -275,7 +304,7 @@ private fun AlertBanner(wheel: String, type: AlertType, level: AlertLevel?, onAc
                 color = color
             )
             Text(
-                text = stringResource(type.adviceRes()),
+                text = stringResource(type.adviceRes(level)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )

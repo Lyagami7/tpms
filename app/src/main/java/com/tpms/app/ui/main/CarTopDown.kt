@@ -7,10 +7,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -261,14 +266,27 @@ private fun WheelReading(
             .clickable(onClick = onClick)
             .semantics { contentDescription = position }
     ) {
-        // The wheel's name: the reading sits in a corner, not on the wheel itself.
-        Text(
-            text = position,
-            fontSize = small.sp,
-            color = TpmsColors.onSurfaceMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        // The wheel's name: the reading sits in a corner, not on the wheel itself. A low sensor
+        // battery is a quiet icon next to it, never an alert.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = position,
+                fontSize = small.sp,
+                color = TpmsColors.onSurfaceMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (sensor?.isLowBattery == true) {
+                Icon(
+                    imageVector = Icons.Filled.BatteryAlert,
+                    contentDescription = stringResource(R.string.alert_card_low_battery),
+                    tint = StatusColors.warning,
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .size(with(LocalDensity.current) { small.sp.toDp() })
+                )
+            }
+        }
         Text(
             text = buildAnnotatedString {
                 append(pressureNumber(sensor, pressureUnit))

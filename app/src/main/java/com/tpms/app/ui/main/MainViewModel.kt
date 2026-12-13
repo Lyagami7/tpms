@@ -12,6 +12,7 @@ import com.tpms.app.domain.PressureTarget
 import com.tpms.app.domain.SensorFreshness
 import com.tpms.app.domain.UsbFault
 import com.tpms.app.domain.WheelLayout
+import com.tpms.app.domain.model.AlertType
 import com.tpms.app.domain.model.PressureUnit
 import com.tpms.app.domain.model.SettingsUiMode
 import com.tpms.app.domain.model.TireSensor
@@ -54,7 +55,12 @@ data class MainUiState(
     val dataAgeMinutes: Long? = null,
     val protocolUnhealthy: Boolean = false,
     val monitoringOffline: Boolean = false,
-    val usbFault: UsbFault? = null
+    val usbFault: UsbFault? = null,
+    /**
+     * A sensor heard steadily but on no wheel while a road wheel has none or lost its own (new
+     * wheels, a replaced sensor): the main screen offers to assign it. Null otherwise.
+     */
+    val newSensorId: String? = null
 )
 
 @HiltViewModel
@@ -161,7 +167,8 @@ class MainViewModel @Inject constructor(
                 dataAgeMinutes = ageSec?.let { (it / 60).coerceAtLeast(1) },
                 protocolUnhealthy = protocolUnhealthy,
                 monitoringOffline = monitoringOffline,
-                usbFault = usbFault
+                usbFault = usbFault,
+                newSensorId = newSensorId(wheels, now)
             )
         } catch (error: Exception) {
             debugLog.error("MainScreen", uiBreadcrumbs.describe())
@@ -174,7 +181,21 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** See [MainUiState.newSensorId]. AA55 sensors are bound to a receiver slot by label: never "new" here. */
+    private fun newSensorId(wheels: Map<String, TireSensor>, now: Long): String? {
+        val wheelMissing = WheelLayout.ORDER.any { slot ->
+            wheels[slot].let { it == null || it.alertType == AlertType.SENSOR_LOST }
+        }
+        if (!wheelMissing) return null
+        val placed = wheels.values.mapTo(HashSet()) { it.id }
+        return repository.seenSensors.value.values.firstOrNull { sensor ->
+            sensor.id !in placed && sensor.label.isBlank() && sensor.intervalMs > 0L &&
+                now - sensor.timestamp <= NEW_SENSOR_FRESH_MS
+        }?.id
+    }
+
     companion object {
+        private const val NEW_SENSOR_FRESH_MS = 10 * 60_000L
         private const val CHECK_NOW_REFRESH_MS = 1500L
         private const val FRESHNESS_TICK_MS = 30_000L
     }

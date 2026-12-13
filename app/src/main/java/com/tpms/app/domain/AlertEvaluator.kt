@@ -12,6 +12,7 @@ object AlertEvaluator {
     private const val LEAK_HOLD_MS = 15_000L
     private const val PRESSURE_MARGIN_KPA = 10f
     private const val TEMP_MARGIN_CELSIUS = 3f
+    private const val DROP_NOISE_KPA = 0.05f
 
     /** Fast loss: a fall of at least [DROP_KPA] against any pressure of the last [DROP_WINDOW_MS]. */
     const val DROP_KPA = 30f
@@ -147,7 +148,8 @@ object AlertEvaluator {
         if (!kpa.isFinite()) return null
         val highest = samples.filter { now - it.atMs <= DROP_WINDOW_MS }.maxOfOrNull { it.kpa } ?: return null
         val highestNow = PressureTemperature.atTemperature(highest, PressureTemperature.REFERENCE_C, celsius)
-        return (highestNow - kpa).takeIf { it > 0f }
+        // Converting through the reference temperature leaves float noise: not a fall.
+        return (highestNow - kpa).takeIf { it > DROP_NOISE_KPA }
     }
 
     private data class BatteryLatch(val latched: Boolean, val okSinceMs: Long? = null)

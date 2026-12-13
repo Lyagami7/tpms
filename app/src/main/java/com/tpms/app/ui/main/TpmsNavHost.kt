@@ -71,7 +71,8 @@ fun TpmsNavHost(navHostViewModel: NavHostViewModel = hiltViewModel()) {
         composable("main") {
             MainScreen(
                 onNavigateToSettings = { navController.navigate("settings") },
-                onNavigateToDebug = { navController.navigate("debug") }
+                onNavigateToDebug = { navController.navigate("debug") },
+                onNavigateToSensors = { navController.navigate("settings/sensors") }
             )
         }
         composable("settings") {

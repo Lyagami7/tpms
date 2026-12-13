@@ -75,13 +75,14 @@ class AlertOverlayController @Inject constructor(
         unacknowledged: Boolean,
         faultActive: Boolean,
         onAcknowledge: () -> Unit,
-        onOpen: () -> Unit
+        onOpen: () -> Unit,
+        onDoNotRepeat: (() -> Unit)? = null
     ): Boolean {
         if (rows.isEmpty() || !canShow()) {
             hideFault()
             return false
         }
-        val view = buildFault(rows, unacknowledged, faultActive, onAcknowledge, onOpen)
+        val view = buildFault(rows, unacknowledged, faultActive, onAcknowledge, onOpen, onDoNotRepeat)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -99,10 +100,13 @@ class AlertOverlayController @Inject constructor(
         faultView = null
     }
 
-    /** Shows or refreshes the yellow banner (one line per alert); false if it cannot be shown. */
-    fun showBanner(rows: List<Row>, onDismiss: () -> Unit): Boolean {
+    /**
+     * Shows or refreshes the yellow banner (one line per alert); [hint] replaces the advice line.
+     * False if it cannot be shown.
+     */
+    fun showBanner(rows: List<Row>, hint: String? = null, onDismiss: () -> Unit): Boolean {
         if (rows.isEmpty() || !canShow()) return false
-        val view = buildBanner(rows, onDismiss)
+        val view = buildBanner(rows, hint, onDismiss)
         val params = WindowManager.LayoutParams(
             min(dp(BANNER_WIDTH_DP), screenWidth() - dp(24)),
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -135,7 +139,8 @@ class AlertOverlayController @Inject constructor(
         unacknowledged: Boolean,
         faultActive: Boolean,
         onAcknowledge: () -> Unit,
-        onOpen: () -> Unit
+        onOpen: () -> Unit,
+        onDoNotRepeat: (() -> Unit)?
     ): View {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -153,7 +158,7 @@ class AlertOverlayController @Inject constructor(
         }
         rows.forEachIndexed { index, row -> body.addView(if (index == 0) fullRow(row) else compactRow(row)) }
         card.addView(body)
-        card.addView(faultButtons(onAcknowledge, onOpen))
+        card.addView(faultButtons(onAcknowledge, onOpen, onDoNotRepeat.takeIf { faultActive }))
 
         if (unacknowledged) startPulse(card.background as GradientDrawable) else pulse?.cancel()
 
@@ -218,18 +223,27 @@ class AlertOverlayController @Inject constructor(
         })
     }
 
-    private fun faultButtons(onAcknowledge: () -> Unit, onOpen: () -> Unit): View = LinearLayout(context).apply {
+    /** «Понятно» (big), «Не повторять» while a fault is active (until the trip ends), «Открыть». */
+    private fun faultButtons(onAcknowledge: () -> Unit, onOpen: () -> Unit, onDoNotRepeat: (() -> Unit)?): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(dp(18), dp(12), dp(18), dp(16))
         addView(button(context.getString(R.string.alert_window_acknowledge), Color.WHITE, ALERT_DEEP, 22f, onAcknowledge),
             LinearLayout.LayoutParams(0, dp(68), 1f))
-        addView(button(context.getString(R.string.alert_window_open), Color.TRANSPARENT, Color.WHITE, 18f, onOpen).apply {
+        onDoNotRepeat?.let { action ->
+            addView(outlinedButton(context.getString(R.string.alert_window_do_not_repeat), 17f, action),
+                LinearLayout.LayoutParams(0, dp(68), 0.7f).apply { marginStart = dp(12) })
+        }
+        addView(outlinedButton(context.getString(R.string.alert_window_open), 18f, onOpen),
+            LinearLayout.LayoutParams(0, dp(68), 0.55f).apply { marginStart = dp(12) })
+    }
+
+    private fun outlinedButton(label: String, sp: Float, onClick: () -> Unit) =
+        button(label, Color.TRANSPARENT, Color.WHITE, sp, onClick).apply {
             background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
                 setStroke(dp(2), 0x80FFFFFF.toInt())
             }
-        }, LinearLayout.LayoutParams(0, dp(68), 0.55f).apply { marginStart = dp(12) })
-    }
+        }
 
     private fun startPulse(frame: GradientDrawable) {
         pulse?.cancel()
@@ -244,7 +258,7 @@ class AlertOverlayController @Inject constructor(
 
     // --- Yellow banner ---
 
-    private fun buildBanner(rows: List<Row>, onDismiss: () -> Unit): View {
+    private fun buildBanner(rows: List<Row>, hint: String?, onDismiss: () -> Unit): View {
         val first = rows.first()
         val lines = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -252,10 +266,11 @@ class AlertOverlayController @Inject constructor(
             val title = if (rows.size == 1) first.title else context.getString(R.string.alert_window_attention_many, rows.size)
             addView(text(context.getString(R.string.alert_window_attention_title, title), 19f, TEXT, bold = true))
             rows.forEach { row ->
-                val line = if (rows.size == 1) listOfNotNull(row.value, row.subtitle) else listOfNotNull(row.title, row.subtitle, row.value)
-                addView(text(line.joinToString(" — "), 16f, if (row.resolved) OK else WARNING))
+                val parts = if (rows.size == 1) listOfNotNull(row.value, row.subtitle) else listOfNotNull(row.title, row.subtitle, row.value)
+                val line = parts.filter { it.isNotBlank() }.joinToString(" — ")
+                if (line.isNotEmpty()) addView(text(line, 16f, if (row.resolved) OK else WARNING))
             }
-            val advice = if (rows.size == 1 && !first.resolved) first.advice else null
+            val advice = hint ?: if (rows.size == 1 && !first.resolved) first.advice else null
             addView(text(listOfNotNull(context.getString(R.string.alert_window_attention_drive_on), advice).joinToString(". "), 15f, ADVICE_WARN))
         }
         return LinearLayout(context).apply {
