@@ -12,7 +12,7 @@ Android app for continuous tire pressure monitoring via generic USB TPMS dongles
 
 ## Alerts
 
-Two levels, so it is clear at once whether you can drive on. *Attention* (a deviation — drive on, check the tyre soon): a yellow banner at the top and a short signal. *Danger* (stop safely): a red window over any app with a signal repeated until you tap «Got it». Examples below are from the Russian interface.
+Two levels, so it is clear at once whether you can drive on. *Attention* (a deviation — drive on, check the tyre soon): a yellow banner at the top and a short signal. *Danger* (stop safely): a red window over any app with a signal repeated until you tap «Got it» (or «Don’t repeat» — no reminders of it until the end of the trip). Attention waits a minute before it speaks, so a reading wobbling at a limit stays quiet, and several wheels at once give one line and one signal. Examples below are from the Russian interface.
 
 | Attention — low pressure | Danger — fast pressure loss |
 |---|---|
@@ -24,7 +24,7 @@ Two levels, so it is clear at once whether you can drive on. *Attention* (a devi
 - **USB dongle support** — HID, Serial `0x55AA`, and Deelife / MU7J protocols (auto-detected)
 - **Background monitoring** — foreground service with reconnect on USB detach, boot auto-start, and liveness checks
 - **Recommended pressure** — set one target pressure (or accept the current pressures as the norm); low / high limits follow it (80 % / 135 %)
-- **Alerts** — low/high pressure, high temperature, low sensor battery, signal lost
+- **Alerts** — low/high pressure, fast and slow pressure loss, a wheel lower than the other side of its axle or much hotter than the others, high temperature, a sensor that stopped responding or sends wrong values; a low sensor battery is a quiet icon on the wheel
 - **Sensors** — swap the sensors of two wheels with one tap after a tyre rotation, or pick a sensor per wheel by its live pressure; per-sensor calibration offset (±1 bar) against a reference gauge
 - **Widgets** — the same car scene as a home-screen widget, a one-row strip, a narrow column for launcher side panels and portrait screens, and a 1×1 status tile; a floating mini panel over other apps for launchers that host no widgets (AGAMA), placed in the corner you choose
 - **Languages** — English, Russian, Ukrainian, German, French, Spanish, Portuguese (Brazil), Italian, Polish, Turkish, Arabic, Vietnamese, Indonesian and Simplified Chinese; the system language by default or chosen in Settings. Translations other than English and Russian were machine-assisted and not yet checked by native speakers — corrections are welcome (*Translation fix* issue form)

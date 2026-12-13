@@ -24,7 +24,7 @@ android {
         minSdk = 28 // Android 9 — applies to debug and release
         targetSdk = 35
         versionCode = project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 1
-        versionName = project.findProperty("versionName")?.toString() ?: "1.1.6-dev"
+        versionName = project.findProperty("versionName")?.toString() ?: "1.1.7-dev"
         // The app's languages (res/xml/locales_config.xml, AppLanguage): drop the libraries' other
         // translations so a head unit in another language does not show a half-translated mix.
         resourceConfigurations += listOf(

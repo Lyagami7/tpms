@@ -4,11 +4,30 @@ All notable changes to TPMS Monitor. Versions follow the release tags (`vX.Y.Z`)
 
 ## [Unreleased]
 
+## [1.1.7a1] — 2026-12-13
+
+### Alerts
+Fewer and clearer alerts, prompted by a car whose sensor batteries ran down.
+- **A sensor that stops responding** is *Attention* — most often a flat battery — and *Danger* only when its pressure was low or falling before. On a 55AA/Deelife receiver such a sensor freezes on its last value (e.g. +17 °C on a −5 °C day); it is now found even when two sensors went quiet at once, within ten of the other wheels' usual gaps (HID: 2–30 min, 55AA: 10–45 min).
+- **Lower than the other side of the axle** is its own *Attention* alert with both pressures, no longer "fast pressure loss". The other wheel's pressure is brought to this wheel's temperature, and a frozen sensor is not compared.
+- **Fast pressure loss** is counted at one temperature: a tyre cooling down is no leak. The receiver's leak flag (also raised when a sensor is screwed on) counts only with low pressure.
+- New: **slow leak** (a wheel lost 0.2 bar more than the others in a week), **hot wheel** (20 °C above the others for 5 minutes — brake or bearing), **faulty sensor** (values that jump away and back, three times in a trip; such jumps are no longer shown), **low spare** (a banner line without a signal), and a hint when a **new sensor** is heard on no wheel.
+- **Low sensor battery** is a quiet icon next to the wheel name, not an alert.
+- **Monitoring not working** is *Attention*.
+- *Attention* speaks only after holding for a minute; the same alert on the same wheel is announced again only after 30 minutes back to normal or in a new trip; several wheels at once give one line («Low pressure: …») and one signal; low on every wheel alike adds "most likely the cold".
+- The red window has **«Don’t repeat»** next to «Got it»: no reminders of those faults until the trip ends; a worsening still rings.
+- Service menu experiment for 55AA receivers: acknowledge every tyre frame, so a receiver that then stops repeating its cache reveals a silent sensor within minutes. The event log shows frames per minute per wheel.
+
 ### Languages
 - Twelve more languages: Ukrainian, German, French, Spanish, Portuguese (Brazil), Italian, Polish, Turkish, Arabic, Vietnamese, Indonesian and Simplified Chinese. Machine-assisted, not yet reviewed by native speakers; a *Translation fix* issue form collects corrections.
 - Onboarding starts with the language: every language under its own name, the system language preselected, so «Next» keeps it.
 - Settings → Display → Language is now a scrollable list, each language under its own name; Android 13+ also shows them in the system "App language" page.
 - Arabic is laid out right to left, except where a position means a wheel (main screen, wheel swap picture, strip widget, notifications, mini panel).
+
+### Project
+- README shows what the two alert levels look like on the main screen.
+- Issue forms ask for the event log and explain how to record it; a Markdown template for questions.
+- Release texts come from this changelog, under a short install guide.
 
 ## [1.1.6] — 2026-12-06
 
