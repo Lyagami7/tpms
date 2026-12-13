@@ -4,6 +4,24 @@ All notable changes to TPMS Monitor. Versions follow the release tags (`vX.Y.Z`)
 
 ## [Unreleased]
 
+## [1.1.7a2] — 2026-12-13
+
+### Alerts
+- **A fast leak on a HID receiver** raises *Danger* while the pressure is still falling. Before, a reading had to be confirmed by a second one within 7 kPa, which a puncture never sends, so the alert came only once the tyre was nearly empty.
+- A really flat spare on a 55AA receiver is shown once the receiver has reported a sensor in the spare slot.
+
+### Reliability
+- History is written when a value changes or once a minute, not on every repeat of a 55AA receiver (up to 170 000 rows a day before), sparing the head unit's flash.
+- A refused start after boot is retried, as intended.
+- Imported settings are kept within the ranges of the service menu.
+- The event log no longer loses lines written at the same time, and frames no longer push session events out of it.
+- The alert state is still remembered when the first read after start is slow.
+- Backups no longer carry the run marker, the last readings or the history to another device.
+
+### Project
+- Target Android 16 (API 36), Android Gradle Plugin 8.10.1, Gradle 8.11.1.
+- Release builds are really shrunk by R8 (names kept for readable crash reports); Room schemas are exported.
+
 ## [1.1.7a1] — 2026-12-13
 
 ### Alerts
