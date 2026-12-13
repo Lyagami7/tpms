@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import com.tpms.app.R
 import com.tpms.app.domain.UsbFault
 import com.tpms.app.domain.WheelLayout
+import com.tpms.app.domain.model.AlertLevel
 import com.tpms.app.domain.model.AlertType
 import com.tpms.app.domain.model.DongleProtocolMode
 import com.tpms.app.domain.model.PressureUnit
@@ -43,6 +44,10 @@ fun AlertType.shortLabel(context: Context): String = when (this) {
     AlertType.HIGH_TEMP -> context.getString(R.string.alert_short_high_temp)
     AlertType.BATTERY_LOW -> context.getString(R.string.alert_short_low_battery)
     AlertType.PRESSURE_DROP -> context.getString(R.string.alert_short_drop)
+    AlertType.AXLE_GAP -> context.getString(R.string.alert_short_axle_gap)
+    AlertType.SLOW_LEAK -> context.getString(R.string.alert_short_slow_leak)
+    AlertType.HOT_WHEEL -> context.getString(R.string.alert_short_hot_wheel)
+    AlertType.SENSOR_FAULTY -> context.getString(R.string.alert_short_sensor_faulty)
 }
 
 /** Full sentence for the per-wheel alert notification. */
@@ -53,6 +58,10 @@ fun AlertType.notificationText(context: Context): String = when (this) {
     AlertType.HIGH_TEMP -> context.getString(R.string.notification_alert_high_temp)
     AlertType.BATTERY_LOW -> context.getString(R.string.notification_alert_battery_low)
     AlertType.PRESSURE_DROP -> context.getString(R.string.notification_alert_pressure_drop)
+    AlertType.AXLE_GAP -> context.getString(R.string.notification_alert_axle_gap)
+    AlertType.SLOW_LEAK -> context.getString(R.string.notification_alert_slow_leak)
+    AlertType.HOT_WHEEL -> context.getString(R.string.notification_alert_hot_wheel)
+    AlertType.SENSOR_FAULTY -> context.getString(R.string.notification_alert_sensor_faulty)
 }
 
 @Composable
@@ -63,6 +72,10 @@ fun AlertType.shortLabel(): String = when (this) {
     AlertType.HIGH_TEMP -> stringResource(R.string.alert_short_high_temp)
     AlertType.BATTERY_LOW -> stringResource(R.string.alert_short_low_battery)
     AlertType.PRESSURE_DROP -> stringResource(R.string.alert_short_drop)
+    AlertType.AXLE_GAP -> stringResource(R.string.alert_short_axle_gap)
+    AlertType.SLOW_LEAK -> stringResource(R.string.alert_short_slow_leak)
+    AlertType.HOT_WHEEL -> stringResource(R.string.alert_short_hot_wheel)
+    AlertType.SENSOR_FAULTY -> stringResource(R.string.alert_short_sensor_faulty)
 }
 
 fun TireSensor.batteryLabel(context: Context): String = when {
@@ -145,6 +158,10 @@ private fun AlertType.cardLabelRes(): Int = when (this) {
     AlertType.HIGH_TEMP -> R.string.alert_card_high_temp
     AlertType.BATTERY_LOW -> R.string.alert_card_low_battery
     AlertType.PRESSURE_DROP -> R.string.alert_card_drop
+    AlertType.AXLE_GAP -> R.string.alert_card_axle_gap
+    AlertType.SLOW_LEAK -> R.string.alert_card_slow_leak
+    AlertType.HOT_WHEEL -> R.string.alert_card_hot_wheel
+    AlertType.SENSOR_FAULTY -> R.string.alert_card_sensor_faulty
 }
 
 /** What to do about the alert (main screen banner, alert window). */
@@ -155,4 +172,12 @@ fun AlertType.adviceRes(): Int = when (this) {
     AlertType.HIGH_TEMP -> R.string.alert_advice_high_temp
     AlertType.BATTERY_LOW -> R.string.alert_advice_low_battery
     AlertType.PRESSURE_DROP -> R.string.alert_advice_drop
+    AlertType.AXLE_GAP -> R.string.alert_advice_axle_gap
+    AlertType.SLOW_LEAK -> R.string.alert_advice_slow_leak
+    AlertType.HOT_WHEEL -> R.string.alert_advice_hot_wheel
+    AlertType.SENSOR_FAULTY -> R.string.alert_advice_sensor_faulty
 }
+
+/** [adviceRes] for an alert at [level]: a sensor lost while its pressure was falling gets its own advice. */
+fun AlertType.adviceRes(level: AlertLevel?): Int =
+    if (this == AlertType.SENSOR_LOST && level == AlertLevel.FAULT) R.string.alert_advice_lost_fault else adviceRes()

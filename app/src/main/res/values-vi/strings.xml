@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">Nhiệt độ lốp cao</string>
     <string name="notification_alert_battery_low">Pin cảm biến TPMS yếu</string>
     <string name="notification_alert_pressure_drop">Mất áp suất nhanh</string>
-    <string name="notification_alert_sensor_lost">Mất tín hiệu cảm biến TPMS</string>
+    <string name="notification_alert_sensor_lost">Cảm biến TPMS không phản hồi</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">Áp suất: %1$s</string>
     <string name="alert_monitoring_title">Giám sát áp suất lốp không hoạt động</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">Áp suất thấp</string>
     <string name="alert_card_high">Áp suất cao</string>
-    <string name="alert_card_lost">Mất tín hiệu</string>
+    <string name="alert_card_lost">Cảm biến không phản hồi</string>
     <string name="alert_card_high_temp">Lốp quá nóng</string>
     <string name="alert_card_low_battery">Pin cảm biến</string>
     <string name="alert_card_drop">Mất áp suất nhanh</string>
@@ -243,7 +243,7 @@
     <string name="settings_about_credits">Mô hình 3D xe: “Generic Sedan Car” của MMC Works (CC BY 4.0).</string>
     <string name="alert_advice_low">Dừng ở nơi an toàn và kiểm tra lốp</string>
     <string name="alert_advice_high">Giảm áp suất về mức khuyến nghị</string>
-    <string name="alert_advice_lost">Không có tín hiệu từ cảm biến — hãy kiểm tra cảm biến và bộ thu</string>
+    <string name="alert_advice_lost">Thường là pin cảm biến đã hết — kiểm tra cảm biến khi tiện</string>
     <string name="alert_advice_high_temp">Lốp đang quá nóng — hãy giảm tốc độ</string>
     <string name="alert_advice_low_battery">Thay pin cảm biến ở lần bảo dưỡng tới</string>
     <string name="alert_advice_drop">Giảm tốc độ, dừng ở nơi an toàn và kiểm tra lốp</string>
@@ -363,4 +363,29 @@
     <string name="head_unit_step_topway_no_sleep">Chọn “Không ngủ”</string>
     <string name="head_unit_step_topway_no_sleep_hint">Cài đặt → Chung → Ngủ → “Không ngủ” (No sleep). Khi đó màn hình xe khởi động lại từ đầu sau khi bật máy và tự chạy TPMS Monitor. Khởi động lâu hơn một chút, nhưng không mất việc giám sát.</string>
     <string name="onboarding_step_language">Chọn ngôn ngữ của ứng dụng. Bạn có thể đổi sau trong Cài đặt.</string>
+    <string name="alert_short_axle_gap">THẤP HƠN</string>
+    <string name="alert_short_slow_leak">RÒ CHẬM</string>
+    <string name="alert_short_hot_wheel">NÓNG</string>
+    <string name="alert_short_sensor_faulty">CẢM BIẾN?</string>
+    <string name="notification_alert_axle_gap">Áp suất thấp hơn bánh còn lại cùng trục</string>
+    <string name="notification_alert_slow_leak">Lốp đang xì hơi chậm</string>
+    <string name="notification_alert_hot_wheel">Bánh xe nóng hơn hẳn các bánh khác</string>
+    <string name="notification_alert_sensor_faulty">Cảm biến TPMS gửi giá trị sai</string>
+    <string name="alert_card_axle_gap">Thấp hơn bên kia</string>
+    <string name="alert_card_slow_leak">Rò hơi chậm</string>
+    <string name="alert_card_hot_wheel">Bánh xe nóng</string>
+    <string name="alert_card_sensor_faulty">Cảm biến hỏng</string>
+    <string name="alert_advice_axle_gap">Kiểm tra lốp này và bơm bằng lốp còn lại</string>
+    <string name="alert_advice_slow_leak">Tuần này mất hơi nhiều hơn hẳn các lốp khác — kiểm tra xem có đinh không</string>
+    <string name="alert_advice_hot_wheel">Có thể phanh bị bó hoặc vòng bi hỏng — kiểm tra ở điểm dừng tiếp theo</string>
+    <string name="alert_advice_sensor_faulty">Số đo nhảy rồi trở lại — cảm biến hoặc pin của nó đang hỏng</string>
+    <string name="alert_advice_lost_fault">Áp suất đang giảm trước khi cảm biến im lặng — dừng xe và kiểm tra lốp</string>
+    <string name="alert_window_do_not_repeat">Không nhắc lại</string>
+    <string name="alert_window_mate_format">bánh kia %1$s</string>
+    <string name="alert_banner_cold_hint">Thấp đều ở mọi bánh — nhiều khả năng do trời lạnh. Bơm đến áp suất khuyến nghị</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">Tìm thấy cảm biến mới: %1$s. Gán nó cho một bánh</string>
+    <string name="main_new_sensor_action">Gán</string>
+    <string name="service_aa55_ack_title">Bộ thu 55AA: xác nhận khung (thử nghiệm)</string>
+    <string name="service_aa55_ack_summary">Gửi xác nhận sau mỗi khung dữ liệu lốp. Nếu bộ thu ngừng lặp lại giá trị cũ, cảm biến im lặng sẽ được phát hiện trong vài phút. Nhật ký sự kiện hiển thị số khung mỗi phút theo bánh. Kết nối lại bộ thu sau khi chuyển.</string>
 </resources>

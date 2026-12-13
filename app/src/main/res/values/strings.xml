@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">High tire temperature detected</string>
     <string name="notification_alert_battery_low">TPMS sensor battery low</string>
     <string name="notification_alert_pressure_drop">Fast tyre pressure loss</string>
-    <string name="notification_alert_sensor_lost">TPMS sensor signal lost</string>
+    <string name="notification_alert_sensor_lost">TPMS sensor not responding</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">Pressure: %1$s</string>
     <string name="alert_monitoring_title">Tyre pressure monitoring is not working</string>
@@ -195,7 +195,7 @@
     <!-- Commercial UI: tyres, sensors, system check, service menu -->
     <string name="alert_card_low">Low pressure</string>
     <string name="alert_card_high">High pressure</string>
-    <string name="alert_card_lost">No signal</string>
+    <string name="alert_card_lost">Sensor not responding</string>
     <string name="alert_card_high_temp">Tyre overheating</string>
     <string name="alert_card_low_battery">Sensor battery</string>
     <string name="alert_card_drop">Fast pressure loss</string>
@@ -263,7 +263,7 @@
     <string name="settings_about_credits">Car 3D model: “Generic Sedan Car” by MMC Works (CC BY 4.0).</string>
     <string name="alert_advice_low">Stop in a safe place and check the tyre</string>
     <string name="alert_advice_high">Reduce the pressure to the recommended value</string>
-    <string name="alert_advice_lost">No signal from the sensor — check the sensor and the receiver</string>
+    <string name="alert_advice_lost">Most often the sensor battery is flat — check the sensor when you can</string>
     <string name="alert_advice_high_temp">The tyre is overheating — slow down</string>
     <string name="alert_advice_low_battery">Replace the sensor battery at the next service</string>
     <string name="alert_advice_drop">Slow down, stop in a safe place and inspect the tyre</string>
@@ -384,4 +384,29 @@
     <string name="head_unit_step_topway_no_sleep">Choose “No sleep”</string>
     <string name="head_unit_step_topway_no_sleep_hint">Settings → General → Sleep → “No sleep”. The head unit then boots afresh after the ignition and starts TPMS Monitor by itself. It takes a little longer to start, but monitoring is not lost.</string>
     <string name="onboarding_step_language">Choose the app language. You can change it later in Settings.</string>
+    <string name="alert_short_axle_gap">LOWER</string>
+    <string name="alert_short_slow_leak">SLOW LEAK</string>
+    <string name="alert_short_hot_wheel">HOT</string>
+    <string name="alert_short_sensor_faulty">SENSOR?</string>
+    <string name="notification_alert_axle_gap">Lower pressure than the other wheel of the axle</string>
+    <string name="notification_alert_slow_leak">Tyre slowly losing pressure</string>
+    <string name="notification_alert_hot_wheel">Wheel much hotter than the others</string>
+    <string name="notification_alert_sensor_faulty">TPMS sensor sends wrong values</string>
+    <string name="alert_card_axle_gap">Lower than the other side</string>
+    <string name="alert_card_slow_leak">Slow leak</string>
+    <string name="alert_card_hot_wheel">Hot wheel</string>
+    <string name="alert_card_sensor_faulty">Sensor faulty</string>
+    <string name="alert_advice_axle_gap">Check this tyre and inflate it like the other one</string>
+    <string name="alert_advice_slow_leak">It lost clearly more air than the others this week — check it for a nail</string>
+    <string name="alert_advice_hot_wheel">A brake may be dragging or a bearing failing — check at the next stop</string>
+    <string name="alert_advice_sensor_faulty">Its readings jump away and back — the sensor or its battery is failing</string>
+    <string name="alert_advice_lost_fault">The pressure was falling before the sensor went quiet — stop and check the tyre</string>
+    <string name="alert_window_do_not_repeat">Don’t repeat</string>
+    <string name="alert_window_mate_format">other wheel %1$s</string>
+    <string name="alert_banner_cold_hint">Low on every wheel alike — most likely the cold. Inflate to the recommended pressure</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">New sensor found: %1$s. Assign it to a wheel</string>
+    <string name="main_new_sensor_action">Assign</string>
+    <string name="service_aa55_ack_title">55AA receiver: acknowledge frames (experiment)</string>
+    <string name="service_aa55_ack_summary">Sends an acknowledgement after each tyre frame. If the receiver then stops repeating old values, a sensor that went quiet is found within minutes. The event log shows frames per minute per wheel. Reconnect the receiver after switching.</string>
 </resources>

@@ -18,24 +18,31 @@ object AlertEvaluator {
     const val DROP_WINDOW_MS = 10 * 60_000L
     const val SAMPLE_EVERY_MS = 30_000L
 
+    /** A lost sensor whose pressure fell by this much in the last 10 min may be a burst tyre: FAULT. */
+    const val LOST_FALL_KPA = 15f
+
     /**
      * Decides the shown alert and its level for a confirmed reading and updates [memory].
      *
-     * FAULT ("Неисправность"):
-     * - SENSOR_LOST: the noSignal flag, at once; gone with the first reading without it. Such a
-     *   reading leaves [memory] untouched: its payload is not a measurement.
-     * - PRESSURE_DROP: the leak flag held 15 s without a break, or a fall of [DROP_KPA] within
-     *   [DROP_WINDOW_MS] (clears once the pressure held for that window).
+     * FAULT ("Опасно"):
+     * - PRESSURE_DROP: a fall of [DROP_KPA] within [DROP_WINDOW_MS], counted at one temperature
+     *   ([PressureTemperature.REFERENCE_C]) so a tyre cooling down is no loss (clears once the
+     *   pressure held for that window); or the receiver's leak flag held 15 s while the pressure is
+     *   below the low limit (the flag alone also shows up when a sensor is screwed on or off).
      * - LOW_PRESSURE below the critical limit (cleared 10 kPa above it, then ATTENTION).
      * - HIGH_TEMP at or over the critical limit (cleared 3 °C below it).
+     * - SENSOR_LOST (the receiver's no-signal flag) when the pressure was falling or low before.
      *
-     * ATTENTION: LOW_PRESSURE / HIGH_PRESSURE past the limits and HIGH_TEMP (hysteresis 10 kPa /
-     * 3 °C), BATTERY_LOW (latched; clears only after the flag is off and the level is >= 15 % or
-     * unknown for 10 min straight).
+     * ATTENTION ("Внимание"): LOW_PRESSURE / HIGH_PRESSURE past the limits and HIGH_TEMP (hysteresis
+     * 10 kPa / 3 °C); SENSOR_LOST (no-signal flag) otherwise — usually a dead battery.
      *
-     * The spare skips the thresholds and the rate: without a fifth sensor the receiver fills it
-     * with a dummy. Several conditions: the highest level wins, then [AlertRank]. Every reading
-     * updates each condition's memory, whichever alert ends up shown.
+     * Low battery is no alert: latched into [AlertDecision.batteryLow] (clears only after the flag is
+     * off and the level is >= 15 % or unknown for 10 min straight) and shown as a quiet icon.
+     *
+     * The spare only gets LOW_PRESSURE (ATTENTION, presented without a signal); without a fifth
+     * sensor the receiver fills its slot with a dummy, which never reaches a wheel. Several
+     * conditions: the highest level wins, then [AlertRank]. Every reading updates each condition's
+     * memory, whichever alert ends up shown.
      */
     fun evaluate(
         sensor: TireSensor,
@@ -44,15 +51,20 @@ object AlertEvaluator {
         now: Long
     ): AlertDecision {
         // A no-signal frame carries no measurement, so it must not move any remembered state.
-        if (sensor.flags.noSignal) return AlertDecision(AlertType.SENSOR_LOST, AlertLevel.FAULT, memory)
+        if (sensor.flags.noSignal) {
+            return AlertDecision(AlertType.SENSOR_LOST, lostLevel(memory, now), memory, batteryLow = memory.batteryLatched)
+        }
 
         val spare = WheelLayout.isSpare(sensor)
         val leakSinceMs = if (sensor.flags.leak) memory.leakSinceMs ?: now else null
-        val pressure = if (spare) null else pressureAlert(sensor.pressureKpa, thresholds, memory)
+        val pressure = if (spare) spareAlert(sensor.pressureKpa, thresholds, memory) else pressureAlert(sensor.pressureKpa, thresholds, memory)
         val temp = if (spare) null else tempAlert(sensor.temperatureCelsius, thresholds, memory)
-        val samples = if (spare) emptyList() else recordSample(memory.pressureSamples, sensor.pressureKpa, now)
-        val drop = if (spare) null else recentDrop(samples, sensor.pressureKpa, now)
+        val reference = PressureTemperature.atReference(sensor.pressureKpa, sensor.temperatureCelsius)
+        val samples = if (spare) emptyList() else recordSample(memory.pressureSamples, reference, now)
+        val drop = if (spare) null else recentDrop(samples, reference, now)
         val dropping = drop != null && drop >= DROP_KPA
+        val leakHeld = leakSinceMs != null && now - leakSinceMs >= LEAK_HOLD_MS
+        val leakConfirmed = leakHeld && !spare && (dropping || sensor.pressureKpa < thresholds.lowPressureKpa)
         val battery = batteryLatch(sensor, memory, now)
         val next = AlertMemory(
             pressureAlert = pressure?.first,
@@ -65,14 +77,30 @@ object AlertEvaluator {
             pressureSamples = samples
         )
         val candidates = buildList {
-            if (leakSinceMs != null && now - leakSinceMs >= LEAK_HOLD_MS) add(AlertType.PRESSURE_DROP to AlertLevel.FAULT)
-            if (dropping) add(AlertType.PRESSURE_DROP to AlertLevel.FAULT)
+            if (dropping || leakConfirmed) add(AlertType.PRESSURE_DROP to AlertLevel.FAULT)
             pressure?.let { add(it) }
             temp?.let { add(AlertType.HIGH_TEMP to it) }
-            if (battery.latched) add(AlertType.BATTERY_LOW to AlertLevel.ATTENTION)
         }
         val chosen = candidates.maxWithOrNull(AlertRank)
-        return AlertDecision(chosen?.first, chosen?.second, next, drop)
+        return AlertDecision(chosen?.first, chosen?.second, next, drop, battery.latched)
+    }
+
+    /**
+     * Level of a sensor that stopped responding, from what it said before: FAULT when the pressure
+     * was low or falling (a burst tyre can destroy the sensor), else ATTENTION.
+     */
+    fun lostLevel(memory: AlertMemory, now: Long): AlertLevel {
+        if (memory.pressureAlert == AlertType.LOW_PRESSURE) return AlertLevel.FAULT
+        val last = memory.pressureSamples.lastOrNull() ?: return AlertLevel.ATTENTION
+        val fall = recentDrop(memory.pressureSamples, last.kpa, now) ?: 0f
+        return if (fall >= LOST_FALL_KPA) AlertLevel.FAULT else AlertLevel.ATTENTION
+    }
+
+    /** The spare: LOW_PRESSURE (ATTENTION) below the low limit, with the same hysteresis; nothing else. */
+    private fun spareAlert(kpa: Float, t: AlertThresholds, memory: AlertMemory): Pair<AlertType, AlertLevel>? {
+        val low = kpa < t.lowPressureKpa ||
+            (memory.pressureAlert == AlertType.LOW_PRESSURE && kpa < t.lowPressureKpa + PRESSURE_MARGIN_KPA)
+        return if (low) AlertType.LOW_PRESSURE to AlertLevel.ATTENTION else null
     }
 
     /** LOW / HIGH pressure with its level, hysteresis on clear for both the alert and the FAULT. */
@@ -102,7 +130,7 @@ object AlertEvaluator {
         }
     }
 
-    /** Keeps the samples of the last window; adds [kpa] when the newest is [SAMPLE_EVERY_MS] old. */
+    /** Keeps the samples of the last window; adds [kpa] (at the reference temperature) when the newest is [SAMPLE_EVERY_MS] old. */
     private fun recordSample(samples: List<PressureSample>, kpa: Float, now: Long): List<PressureSample> {
         if (!kpa.isFinite()) return samples
         // A clock that went back drops the history rather than mixing two timelines.

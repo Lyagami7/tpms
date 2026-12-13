@@ -102,33 +102,56 @@ class AlertEvaluatorTest {
     }
 
     @Test
-    fun spareSkipsThresholds() {
-        assertNull(eval(sensor(pressureKpa = 50f, id = "SP")).alertType)
+    fun spareOnlyGetsLowPressureAsAttention() {
+        assertEquals(AlertType.LOW_PRESSURE to AlertLevel.ATTENTION, eval(sensor(pressureKpa = 50f, id = "SP")).pair())
+        assertNull(eval(sensor(pressureKpa = 230f, temperatureCelsius = 120f, id = "SP")).alertType)
+        assertNull(eval(sensor(pressureKpa = 400f, id = "SP")).alertType)
     }
 
     // --- Receiver flags ---
 
     @Test
-    fun noSignalIsFaultAndKeepsMemory() {
+    fun noSignalIsAttentionAndKeepsMemory() {
         val memory = AlertMemory(batteryLatched = true)
         val decision = eval(sensor(flags = SensorFlags(noSignal = true)), memory)
-        assertEquals(AlertType.SENSOR_LOST to AlertLevel.FAULT, decision.pair())
+        assertEquals(AlertType.SENSOR_LOST to AlertLevel.ATTENTION, decision.pair())
         assertEquals(memory, decision.memory)
+        assertTrue(decision.batteryLow)
     }
 
     @Test
-    fun leakFlagBecomesPressureDropAfter15s() {
+    fun noSignalAfterLowPressureIsFault() {
+        val d = run(0L to sensor(pressureKpa = 170f), minute to sensor(flags = SensorFlags(noSignal = true)))
+        assertEquals(AlertType.SENSOR_LOST to AlertLevel.FAULT, d[1].pair())
+    }
+
+    @Test
+    fun noSignalAfterAFallIsFault() {
+        val d = run(0L to sensor(pressureKpa = 230f), minute to sensor(pressureKpa = 210f), 2 * minute to sensor(flags = SensorFlags(noSignal = true)))
+        assertEquals(AlertLevel.FAULT, d[2].level)
+    }
+
+    @Test
+    fun leakFlagAloneIsNoAlert() {
         val leak = sensor(flags = SensorFlags(leak = true))
+        val d = run(0L to leak, 15_000L to leak, 60_000L to leak)
+        assertNull(d[2].alertType)
+    }
+
+    @Test
+    fun leakFlagWithLowPressureBecomesPressureDropAfter15s() {
+        val leak = sensor(pressureKpa = 170f, flags = SensorFlags(leak = true))
         val d = run(0L to leak, 14_000L to leak, 15_000L to leak)
-        assertNull(d[1].alertType)
+        assertEquals(AlertType.LOW_PRESSURE to AlertLevel.ATTENTION, d[1].pair())
         assertEquals(AlertType.PRESSURE_DROP to AlertLevel.FAULT, d[2].pair())
     }
 
     @Test
     fun brokenLeakRunRestartsTheHold() {
-        val leak = sensor(flags = SensorFlags(leak = true))
-        val d = run(0L to leak, 10_000L to sensor(), 12_000L to leak, 26_000L to leak, 27_000L to leak)
-        assertNull(d[3].alertType)
+        val leak = sensor(pressureKpa = 170f, flags = SensorFlags(leak = true))
+        val plain = sensor(pressureKpa = 170f)
+        val d = run(0L to leak, 10_000L to plain, 12_000L to leak, 26_000L to leak, 27_000L to leak)
+        assertEquals(AlertType.LOW_PRESSURE, d[3].alertType)
         assertEquals(AlertType.PRESSURE_DROP, d[4].alertType)
     }
 
@@ -139,6 +162,13 @@ class AlertEvaluatorTest {
         val d = run(0L to sensor(pressureKpa = 230f), 3 * minute to sensor(pressureKpa = 215f), 6 * minute to sensor(pressureKpa = 200f))
         assertNull(d[1].alertType)
         assertEquals(AlertType.PRESSURE_DROP to AlertLevel.FAULT, d[2].pair())
+    }
+
+    @Test
+    fun coolingDownIsNotPressureDrop() {
+        // 230 kPa at 40 °C is about 203 kPa at 15 °C: the air cooled, nothing leaked.
+        val d = run(0L to sensor(pressureKpa = 230f, temperatureCelsius = 40f), 5 * minute to sensor(pressureKpa = 205f, temperatureCelsius = 15f))
+        assertNull(d[1].alertType)
     }
 
     @Test
@@ -194,10 +224,11 @@ class AlertEvaluatorTest {
     // --- Battery latch ---
 
     @Test
-    fun lowBatteryLatchesAsAttention() {
+    fun lowBatteryLatchesQuietly() {
         val d = run(0L to sensor(batteryPercent = 5), 1_000L to sensor(batteryPercent = 50))
-        assertEquals(AlertType.BATTERY_LOW to AlertLevel.ATTENTION, d[0].pair())
-        assertEquals(AlertType.BATTERY_LOW, d[1].alertType)
+        assertNull(d[0].alertType)
+        assertTrue(d[0].batteryLow)
+        assertTrue(d[1].batteryLow)
         assertTrue(d[1].memory.batteryLatched)
     }
 
@@ -205,6 +236,6 @@ class AlertEvaluatorTest {
     fun batteryClearsAfterTenHealthyMinutes() {
         val d = run(0L to sensor(batteryPercent = 5), 1_000L to sensor(batteryPercent = 50), 1_000L + 10 * minute to sensor(batteryPercent = 50))
         assertFalse(d[2].memory.batteryLatched)
-        assertNull(d[2].alertType)
+        assertFalse(d[2].batteryLow)
     }
 }

@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">Suhu ban tinggi</string>
     <string name="notification_alert_battery_low">Baterai sensor TPMS lemah</string>
     <string name="notification_alert_pressure_drop">Tekanan turun cepat</string>
-    <string name="notification_alert_sensor_lost">Sinyal sensor TPMS hilang</string>
+    <string name="notification_alert_sensor_lost">Sensor TPMS tidak merespons</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">Tekanan: %1$s</string>
     <string name="alert_monitoring_title">Pemantauan tekanan ban tidak berjalan</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">Tekanan rendah</string>
     <string name="alert_card_high">Tekanan tinggi</string>
-    <string name="alert_card_lost">Tidak ada sinyal</string>
+    <string name="alert_card_lost">Sensor tidak merespons</string>
     <string name="alert_card_high_temp">Ban terlalu panas</string>
     <string name="alert_card_low_battery">Baterai sensor</string>
     <string name="alert_card_drop">Tekanan turun cepat</string>
@@ -243,7 +243,7 @@
     <string name="settings_about_credits">Model 3D mobil: “Generic Sedan Car” oleh MMC Works (CC BY 4.0).</string>
     <string name="alert_advice_low">Berhenti di tempat aman dan periksa ban</string>
     <string name="alert_advice_high">Turunkan tekanan ke nilai yang disarankan</string>
-    <string name="alert_advice_lost">Tidak ada sinyal dari sensor — periksa sensor dan penerima</string>
+    <string name="alert_advice_lost">Biasanya baterai sensor habis — periksa sensor saat sempat</string>
     <string name="alert_advice_high_temp">Ban terlalu panas — kurangi kecepatan</string>
     <string name="alert_advice_low_battery">Ganti baterai sensor pada servis berikutnya</string>
     <string name="alert_advice_drop">Kurangi kecepatan, berhenti di tempat aman, dan periksa ban</string>
@@ -363,4 +363,29 @@
     <string name="head_unit_step_topway_no_sleep">Pilih “Tanpa tidur”</string>
     <string name="head_unit_step_topway_no_sleep_hint">Pengaturan → Umum → Tidur → “Tanpa tidur” (No sleep). Head unit akan menyala ulang dari awal setelah kunci kontak dinyalakan dan menjalankan TPMS Monitor sendiri. Menyalanya sedikit lebih lama, tetapi pemantauan tidak hilang.</string>
     <string name="onboarding_step_language">Pilih bahasa aplikasi. Anda bisa mengubahnya nanti di Pengaturan.</string>
+    <string name="alert_short_axle_gap">LEBIH RENDAH</string>
+    <string name="alert_short_slow_leak">BOCOR HALUS</string>
+    <string name="alert_short_hot_wheel">PANAS</string>
+    <string name="alert_short_sensor_faulty">SENSOR?</string>
+    <string name="notification_alert_axle_gap">Tekanan lebih rendah dari roda lain di poros yang sama</string>
+    <string name="notification_alert_slow_leak">Ban kehilangan tekanan secara perlahan</string>
+    <string name="notification_alert_hot_wheel">Roda jauh lebih panas dari yang lain</string>
+    <string name="notification_alert_sensor_faulty">Sensor TPMS mengirim nilai yang salah</string>
+    <string name="alert_card_axle_gap">Lebih rendah dari sisi lain</string>
+    <string name="alert_card_slow_leak">Bocor halus</string>
+    <string name="alert_card_hot_wheel">Roda panas</string>
+    <string name="alert_card_sensor_faulty">Sensor rusak</string>
+    <string name="alert_advice_axle_gap">Periksa ban ini dan pompa seperti ban lainnya</string>
+    <string name="alert_advice_slow_leak">Minggu ini kehilangan udara jauh lebih banyak dari yang lain — periksa apakah ada paku</string>
+    <string name="alert_advice_hot_wheel">Mungkin rem menyeret atau bantalan rusak — periksa di pemberhentian berikutnya</string>
+    <string name="alert_advice_sensor_faulty">Pembacaan melompat lalu kembali — sensor atau baterainya rusak</string>
+    <string name="alert_advice_lost_fault">Tekanan turun sebelum sensor berhenti — berhenti dan periksa ban</string>
+    <string name="alert_window_do_not_repeat">Jangan ulangi</string>
+    <string name="alert_window_mate_format">roda lain %1$s</string>
+    <string name="alert_banner_cold_hint">Rendah merata di semua roda — kemungkinan karena dingin. Pompa sampai tekanan yang disarankan</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">Sensor baru ditemukan: %1$s. Tetapkan ke sebuah roda</string>
+    <string name="main_new_sensor_action">Tetapkan</string>
+    <string name="service_aa55_ack_title">Penerima 55AA: konfirmasi frame (percobaan)</string>
+    <string name="service_aa55_ack_summary">Mengirim konfirmasi setelah setiap frame ban. Jika penerima berhenti mengulang nilai lama, sensor yang diam terdeteksi dalam hitungan menit. Log peristiwa menampilkan frame per menit per roda. Sambungkan ulang penerima setelah mengubahnya.</string>
 </resources>

@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">Temperatura do pneu alta</string>
     <string name="notification_alert_battery_low">Bateria do sensor TPMS fraca</string>
     <string name="notification_alert_pressure_drop">Perda rápida de pressão</string>
-    <string name="notification_alert_sensor_lost">Sinal do sensor TPMS perdido</string>
+    <string name="notification_alert_sensor_lost">O sensor TPMS não responde</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">Pressão: %1$s</string>
     <string name="alert_monitoring_title">O monitoramento da pressão dos pneus não está funcionando</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">Pressão baixa</string>
     <string name="alert_card_high">Pressão alta</string>
-    <string name="alert_card_lost">Sem sinal</string>
+    <string name="alert_card_lost">O sensor não responde</string>
     <string name="alert_card_high_temp">Pneu superaquecido</string>
     <string name="alert_card_low_battery">Bateria do sensor</string>
     <string name="alert_card_drop">Perda rápida de pressão</string>
@@ -245,7 +245,7 @@
     <string name="settings_about_credits">Modelo 3D do carro: “Generic Sedan Car” de MMC Works (CC BY 4.0).</string>
     <string name="alert_advice_low">Pare em um lugar seguro e verifique o pneu</string>
     <string name="alert_advice_high">Reduza a pressão ao valor recomendado</string>
-    <string name="alert_advice_lost">Sem sinal do sensor — verifique o sensor e o receptor</string>
+    <string name="alert_advice_lost">Na maioria das vezes a bateria do sensor acabou — verifique quando puder</string>
     <string name="alert_advice_high_temp">O pneu está superaquecendo — reduza a velocidade</string>
     <string name="alert_advice_low_battery">Troque a bateria do sensor na próxima revisão</string>
     <string name="alert_advice_drop">Reduza a velocidade, pare em um lugar seguro e inspecione o pneu</string>
@@ -367,4 +367,29 @@
     <string name="head_unit_step_topway_no_sleep">Escolha “Sem suspensão”</string>
     <string name="head_unit_step_topway_no_sleep_hint">Configurações → Geral → Suspensão → “Sem suspensão” (No sleep). A central reinicia depois de ligar a ignição e abre o TPMS Monitor sozinha. Demora um pouco mais para ligar, mas o monitoramento não se perde.</string>
     <string name="onboarding_step_language">Escolha o idioma do app. Você pode mudá-lo depois nas Configurações.</string>
+    <string name="alert_short_axle_gap">MAIS BAIXA</string>
+    <string name="alert_short_slow_leak">VAZAMENTO</string>
+    <string name="alert_short_hot_wheel">QUENTE</string>
+    <string name="alert_short_sensor_faulty">SENSOR?</string>
+    <string name="notification_alert_axle_gap">Pressão mais baixa que a outra roda do eixo</string>
+    <string name="notification_alert_slow_leak">O pneu está perdendo pressão lentamente</string>
+    <string name="notification_alert_hot_wheel">Roda muito mais quente que as outras</string>
+    <string name="notification_alert_sensor_faulty">O sensor TPMS envia valores errados</string>
+    <string name="alert_card_axle_gap">Mais baixa que o outro lado</string>
+    <string name="alert_card_slow_leak">Vazamento lento</string>
+    <string name="alert_card_hot_wheel">Roda quente</string>
+    <string name="alert_card_sensor_faulty">Sensor com defeito</string>
+    <string name="alert_advice_axle_gap">Verifique este pneu e calibre-o como o outro</string>
+    <string name="alert_advice_slow_leak">Perdeu bem mais ar que os outros nesta semana — procure um prego</string>
+    <string name="alert_advice_hot_wheel">Um freio pode estar preso ou um rolamento falhando — verifique na próxima parada</string>
+    <string name="alert_advice_sensor_faulty">As leituras saltam e voltam — o sensor ou a bateria está falhando</string>
+    <string name="alert_advice_lost_fault">A pressão caía antes de o sensor parar — pare e verifique o pneu</string>
+    <string name="alert_window_do_not_repeat">Não repetir</string>
+    <string name="alert_window_mate_format">a outra roda %1$s</string>
+    <string name="alert_banner_cold_hint">Baixa em todas as rodas por igual — provavelmente o frio. Calibre na pressão recomendada</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">Novo sensor encontrado: %1$s. Atribua-o a uma roda</string>
+    <string name="main_new_sensor_action">Atribuir</string>
+    <string name="service_aa55_ack_title">Receptor 55AA: confirmar quadros (experimento)</string>
+    <string name="service_aa55_ack_summary">Envia uma confirmação após cada quadro de pneu. Se o receptor parar de repetir valores antigos, um sensor que silenciou é detectado em minutos. O registro mostra quadros por minuto por roda. Reconecte o receptor após mudar.</string>
 </resources>

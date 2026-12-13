@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">Lastik sıcaklığı yüksek</string>
     <string name="notification_alert_battery_low">TPMS sensörünün pili zayıf</string>
     <string name="notification_alert_pressure_drop">Hızlı basınç kaybı</string>
-    <string name="notification_alert_sensor_lost">TPMS sensörünün sinyali kayboldu</string>
+    <string name="notification_alert_sensor_lost">TPMS sensörü yanıt vermiyor</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">Basınç: %1$s</string>
     <string name="alert_monitoring_title">Lastik basıncı izleme çalışmıyor</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">Düşük basınç</string>
     <string name="alert_card_high">Yüksek basınç</string>
-    <string name="alert_card_lost">Sinyal yok</string>
+    <string name="alert_card_lost">Sensör yanıt vermiyor</string>
     <string name="alert_card_high_temp">Lastik aşırı ısındı</string>
     <string name="alert_card_low_battery">Sensör pili</string>
     <string name="alert_card_drop">Hızlı basınç kaybı</string>
@@ -244,7 +244,7 @@
     <string name="settings_about_credits">Araç 3D modeli: MMC Works’ün “Generic Sedan Car” modeli (CC BY 4.0).</string>
     <string name="alert_advice_low">Güvenli bir yerde durun ve lastiği kontrol edin</string>
     <string name="alert_advice_high">Basıncı önerilen değere düşürün</string>
-    <string name="alert_advice_lost">Sensörden sinyal yok — sensörü ve alıcıyı kontrol edin</string>
+    <string name="alert_advice_lost">Çoğu zaman sensör pili bitmiştir — fırsat bulunca sensörü kontrol edin</string>
     <string name="alert_advice_high_temp">Lastik aşırı ısınıyor — yavaşlayın</string>
     <string name="alert_advice_low_battery">Sensör pilini bir sonraki bakımda değiştirin</string>
     <string name="alert_advice_drop">Yavaşlayın, güvenli bir yerde durun ve lastiği inceleyin</string>
@@ -365,4 +365,29 @@
     <string name="head_unit_step_topway_no_sleep">“Uyku yok”u seçin</string>
     <string name="head_unit_step_topway_no_sleep_hint">Ayarlar → Genel → Uyku → “Uyku yok” (No sleep). Teyp kontak açılınca baştan açılır ve TPMS Monitor’ü kendisi başlatır. Açılışı biraz uzun sürer ama izleme kaybolmaz.</string>
     <string name="onboarding_step_language">Uygulamanın dilini seçin. Daha sonra Ayarlar’dan değiştirebilirsiniz.</string>
+    <string name="alert_short_axle_gap">DAHA DÜŞÜK</string>
+    <string name="alert_short_slow_leak">YAVAŞ KAÇAK</string>
+    <string name="alert_short_hot_wheel">SICAK</string>
+    <string name="alert_short_sensor_faulty">SENSÖR?</string>
+    <string name="notification_alert_axle_gap">Akstaki diğer tekerden düşük basınç</string>
+    <string name="notification_alert_slow_leak">Lastik yavaş yavaş basınç kaybediyor</string>
+    <string name="notification_alert_hot_wheel">Teker diğerlerinden çok daha sıcak</string>
+    <string name="notification_alert_sensor_faulty">TPMS sensörü hatalı değerler gönderiyor</string>
+    <string name="alert_card_axle_gap">Diğer taraftan düşük</string>
+    <string name="alert_card_slow_leak">Yavaş kaçak</string>
+    <string name="alert_card_hot_wheel">Sıcak teker</string>
+    <string name="alert_card_sensor_faulty">Sensör arızalı</string>
+    <string name="alert_advice_axle_gap">Bu lastiği kontrol edin ve diğeri gibi şişirin</string>
+    <string name="alert_advice_slow_leak">Bu hafta diğerlerinden belirgin şekilde fazla hava kaybetti — çivi olup olmadığını kontrol edin</string>
+    <string name="alert_advice_hot_wheel">Bir fren sürtüyor ya da bir rulman arızalanıyor olabilir — ilk molada kontrol edin</string>
+    <string name="alert_advice_sensor_faulty">Değerler sıçrayıp geri dönüyor — sensör ya da pili arızalı</string>
+    <string name="alert_advice_lost_fault">Sensör susmadan önce basınç düşüyordu — durun ve lastiği kontrol edin</string>
+    <string name="alert_window_do_not_repeat">Tekrarlama</string>
+    <string name="alert_window_mate_format">diğer teker %1$s</string>
+    <string name="alert_banner_cold_hint">Tüm tekerlerde aynı ölçüde düşük — büyük olasılıkla soğuk. Önerilen basınca şişirin</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">Yeni sensör bulundu: %1$s. Bir tekere atayın</string>
+    <string name="main_new_sensor_action">Ata</string>
+    <string name="service_aa55_ack_title">55AA alıcı: çerçeveleri onayla (deneme)</string>
+    <string name="service_aa55_ack_summary">Her lastik çerçevesinden sonra onay gönderir. Alıcı eski değerleri tekrarlamayı bırakırsa susan bir sensör dakikalar içinde bulunur. Olay günlüğü teker başına dakikadaki çerçeve sayısını gösterir. Değiştirdikten sonra alıcıyı yeniden bağlayın.</string>
 </resources>

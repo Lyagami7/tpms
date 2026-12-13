@@ -23,14 +23,19 @@ fun TireSensor?.toSeverity(): AlertSeverity = when {
 
 /**
  * Orders (type, level) pairs: the higher level first, then within a level
- * SENSOR_LOST > PRESSURE_DROP > LOW_PRESSURE > HIGH_PRESSURE > HIGH_TEMP > BATTERY_LOW.
+ * SENSOR_LOST > PRESSURE_DROP > LOW_PRESSURE > AXLE_GAP > SLOW_LEAK > HIGH_PRESSURE > HOT_WHEEL >
+ * HIGH_TEMP > SENSOR_FAULTY > BATTERY_LOW.
  * `maxWith(AlertRank)` picks the one to show.
  */
 object AlertRank : Comparator<Pair<AlertType, AlertLevel>> {
     private val ORDER = listOf(
         AlertType.BATTERY_LOW,
+        AlertType.SENSOR_FAULTY,
         AlertType.HIGH_TEMP,
+        AlertType.HOT_WHEEL,
         AlertType.HIGH_PRESSURE,
+        AlertType.SLOW_LEAK,
+        AlertType.AXLE_GAP,
         AlertType.LOW_PRESSURE,
         AlertType.PRESSURE_DROP,
         AlertType.SENSOR_LOST

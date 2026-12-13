@@ -15,8 +15,16 @@ class AlertTracker {
         val memory = memories[sensor.id] ?: AlertMemory()
         val decision = AlertEvaluator.evaluate(sensor, thresholds, memory, sensor.timestamp)
         memories[sensor.id] = decision.memory
-        sensor.copy(alertType = decision.alertType, alertLevel = decision.level, recentDropKpa = decision.recentDropKpa)
+        sensor.copy(
+            alertType = decision.alertType,
+            alertLevel = decision.level,
+            recentDropKpa = decision.recentDropKpa,
+            batteryLow = decision.batteryLow
+        )
     }
+
+    /** [id]'s memory, for the cross-wheel checks; empty when it has none. */
+    fun memoryOf(id: String): AlertMemory = synchronized(this) { memories[id] ?: AlertMemory() }
 
     fun retain(ids: Set<String>): Unit = synchronized(this) { memories.keys.retainAll(ids) }
 

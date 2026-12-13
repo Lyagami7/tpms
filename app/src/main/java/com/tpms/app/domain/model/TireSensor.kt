@@ -21,13 +21,26 @@ data class TireSensor(
     /** Level of [alertType] ([com.tpms.app.domain.AlertEvaluator]); null when there is no alert. */
     val alertLevel: AlertLevel? = null,
     /** How far the pressure fell against the highest of the last 10 min, when it fell; for the alert window. */
-    val recentDropKpa: Float? = null
+    val recentDropKpa: Float? = null,
+    /**
+     * Low battery latched by [com.tpms.app.domain.AlertEvaluator] (flag or level, held 10 min after it
+     * looks healthy again). Shown as a quiet icon on the wheel, never as an alert.
+     */
+    val batteryLow: Boolean = false,
+    /**
+     * Typical gap between this sensor's transmissions (HID) or value changes (AA55/Deelife), median of
+     * the last few; 0 = not known yet. Set by the repository; [com.tpms.app.domain.WheelCrossCheck]
+     * scales "not responding" by the other wheels' gaps.
+     */
+    val intervalMs: Long = 0L,
+    /** Since when the wheel runs much hotter than the others; null = it does not ([com.tpms.app.domain.WheelCrossCheck]). */
+    val hotSinceMs: Long? = null
 ) {
     /** The pressure as the sensor reported it, before the calibration offset. */
     val rawPressureKpa: Float get() = pressureKpa - pressureOffsetKpa
     val isAlert: Boolean get() = alertType != null
     val isFault: Boolean get() = alertLevel == AlertLevel.FAULT
-    val isLowBattery: Boolean get() = flags.lowBattery || alertType == AlertType.BATTERY_LOW
+    val isLowBattery: Boolean get() = flags.lowBattery || batteryLow || alertType == AlertType.BATTERY_LOW
 }
 
 /** Hardware status reported by the receiver itself, independent of alert thresholds. */
@@ -42,10 +55,28 @@ data class SensorFlags(
 }
 
 enum class AlertType {
-    LOW_PRESSURE, HIGH_PRESSURE, HIGH_TEMP, BATTERY_LOW, SENSOR_LOST,
+    LOW_PRESSURE, HIGH_PRESSURE, HIGH_TEMP,
 
-    /** Fast pressure loss: the receiver's leak flag, a fall of 30 kPa in 10 min, or a gap to the axle mate. */
-    PRESSURE_DROP
+    /** No longer produced (the battery is a quiet icon, [TireSensor.batteryLow]); kept for stored data. */
+    BATTERY_LOW,
+
+    /** The sensor stopped responding (silent, or its value frozen on an AA55 receiver): often a dead battery. */
+    SENSOR_LOST,
+
+    /** Fast pressure loss: a fall of 30 kPa in 10 min (temperature-corrected), or the receiver's leak flag with low pressure. */
+    PRESSURE_DROP,
+
+    /** Clearly lower than the other wheel of its axle (temperature-corrected). */
+    AXLE_GAP,
+
+    /** Lost clearly more pressure over days than the other wheels. */
+    SLOW_LEAK,
+
+    /** Runs much hotter than the other wheels: a dragging brake or a bearing. */
+    HOT_WHEEL,
+
+    /** The sensor keeps sending values that jump away and back. */
+    SENSOR_FAULTY
 }
 
 /**

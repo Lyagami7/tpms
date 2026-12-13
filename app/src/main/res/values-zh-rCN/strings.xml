@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">轮胎温度过高</string>
     <string name="notification_alert_battery_low">TPMS 传感器电量低</string>
     <string name="notification_alert_pressure_drop">气压快速下降</string>
-    <string name="notification_alert_sensor_lost">TPMS 传感器信号丢失</string>
+    <string name="notification_alert_sensor_lost">TPMS 传感器无响应</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">气压：%1$s</string>
     <string name="alert_monitoring_title">胎压监测未在工作</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">气压过低</string>
     <string name="alert_card_high">气压过高</string>
-    <string name="alert_card_lost">无信号</string>
+    <string name="alert_card_lost">传感器无响应</string>
     <string name="alert_card_high_temp">轮胎过热</string>
     <string name="alert_card_low_battery">传感器电量</string>
     <string name="alert_card_drop">气压快速下降</string>
@@ -243,7 +243,7 @@
     <string name="settings_about_credits">汽车 3D 模型：MMC Works 的“Generic Sedan Car”（CC BY 4.0）。</string>
     <string name="alert_advice_low">请在安全处停车并检查轮胎</string>
     <string name="alert_advice_high">请把气压降到推荐值</string>
-    <string name="alert_advice_lost">传感器无信号 — 请检查传感器和接收器</string>
+    <string name="alert_advice_lost">通常是传感器电池耗尽——方便时检查传感器</string>
     <string name="alert_advice_high_temp">轮胎过热 — 请减速</string>
     <string name="alert_advice_low_battery">请在下次保养时更换传感器电池</string>
     <string name="alert_advice_drop">请减速，在安全处停车并检查轮胎</string>
@@ -363,4 +363,29 @@
     <string name="head_unit_step_topway_no_sleep">选择“不休眠”</string>
     <string name="head_unit_step_topway_no_sleep_hint">设置 → 通用 → 休眠 → “不休眠”（No sleep）。这样点火后车机会重新开机并自动启动 TPMS Monitor。开机稍慢一些，但不会丢失监测。</string>
     <string name="onboarding_step_language">选择应用语言。之后可以在设置中更改。</string>
+    <string name="alert_short_axle_gap">偏低</string>
+    <string name="alert_short_slow_leak">慢漏气</string>
+    <string name="alert_short_hot_wheel">过热</string>
+    <string name="alert_short_sensor_faulty">传感器?</string>
+    <string name="notification_alert_axle_gap">气压低于同轴另一侧车轮</string>
+    <string name="notification_alert_slow_leak">轮胎缓慢漏气</string>
+    <string name="notification_alert_hot_wheel">该车轮温度明显高于其他车轮</string>
+    <string name="notification_alert_sensor_faulty">TPMS 传感器发送错误数值</string>
+    <string name="alert_card_axle_gap">低于另一侧</string>
+    <string name="alert_card_slow_leak">缓慢漏气</string>
+    <string name="alert_card_hot_wheel">车轮过热</string>
+    <string name="alert_card_sensor_faulty">传感器故障</string>
+    <string name="alert_advice_axle_gap">检查该轮胎，并充气至与另一侧相同</string>
+    <string name="alert_advice_slow_leak">本周漏气明显多于其他轮胎——检查是否扎钉</string>
+    <string name="alert_advice_hot_wheel">可能是刹车拖滞或轴承故障——下次停车时检查</string>
+    <string name="alert_advice_sensor_faulty">读数忽高忽低又恢复——传感器或其电池故障</string>
+    <string name="alert_advice_lost_fault">传感器失联前气压在下降——请停车检查轮胎</string>
+    <string name="alert_window_do_not_repeat">不再提醒</string>
+    <string name="alert_window_mate_format">另一侧 %1$s</string>
+    <string name="alert_banner_cold_hint">所有车轮同样偏低——多半是天气冷。请充气至推荐气压</string>
+    <string name="alert_banner_group_format">%1$s：%2$s</string>
+    <string name="main_new_sensor_hint">发现新传感器：%1$s。请分配给车轮</string>
+    <string name="main_new_sensor_action">分配</string>
+    <string name="service_aa55_ack_title">55AA 接收器：确认数据帧（实验）</string>
+    <string name="service_aa55_ack_summary">每收到一帧轮胎数据就向接收器发送确认。若接收器因此不再重复旧值，失联的传感器几分钟内即可发现。事件日志显示每个车轮每分钟的帧数。切换后请重新连接接收器。</string>
 </resources>

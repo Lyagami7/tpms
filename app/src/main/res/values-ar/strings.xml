@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">حرارة الإطار مرتفعة</string>
     <string name="notification_alert_battery_low">بطارية حساس TPMS ضعيفة</string>
     <string name="notification_alert_pressure_drop">فقدان سريع للضغط</string>
-    <string name="notification_alert_sensor_lost">انقطعت إشارة حساس TPMS</string>
+    <string name="notification_alert_sensor_lost">حساس TPMS لا يستجيب</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">الضغط: %1$s</string>
     <string name="alert_monitoring_title">مراقبة ضغط الإطارات لا تعمل</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">ضغط منخفض</string>
     <string name="alert_card_high">ضغط مرتفع</string>
-    <string name="alert_card_lost">لا توجد إشارة</string>
+    <string name="alert_card_lost">الحساس لا يستجيب</string>
     <string name="alert_card_high_temp">سخونة الإطار</string>
     <string name="alert_card_low_battery">بطارية الحساس</string>
     <string name="alert_card_drop">فقدان سريع للضغط</string>
@@ -248,7 +248,7 @@
     <string name="settings_about_credits">نموذج السيارة ثلاثي الأبعاد: «Generic Sedan Car» من MMC Works (CC BY 4.0).</string>
     <string name="alert_advice_low">توقّف في مكان آمن وافحص الإطار</string>
     <string name="alert_advice_high">اخفض الضغط إلى القيمة الموصى بها</string>
-    <string name="alert_advice_lost">لا توجد إشارة من الحساس — افحص الحساس والمستقبل</string>
+    <string name="alert_advice_lost">غالبًا ما تكون بطارية الحساس فارغة — افحصه عندما تتمكن</string>
     <string name="alert_advice_high_temp">الإطار يسخن — خفّف السرعة</string>
     <string name="alert_advice_low_battery">استبدل بطارية الحساس في الصيانة القادمة</string>
     <string name="alert_advice_drop">خفّف السرعة وتوقّف في مكان آمن وافحص الإطار</string>
@@ -373,4 +373,29 @@
     <string name="head_unit_step_topway_no_sleep">اختر «بلا سكون»</string>
     <string name="head_unit_step_topway_no_sleep_hint">الإعدادات ← عام ← السكون ← «بلا سكون» (No sleep). عندها تُقلع الشاشة من جديد بعد تشغيل المحرك وتشغّل TPMS Monitor بنفسها. يستغرق التشغيل وقتًا أطول قليلًا، لكن المراقبة لا تضيع.</string>
     <string name="onboarding_step_language">اختر لغة التطبيق. يمكنك تغييرها لاحقًا من الإعدادات.</string>
+    <string name="alert_short_axle_gap">أقل</string>
+    <string name="alert_short_slow_leak">تسرب بطيء</string>
+    <string name="alert_short_hot_wheel">ساخنة</string>
+    <string name="alert_short_sensor_faulty">الحساس؟</string>
+    <string name="notification_alert_axle_gap">ضغط أقل من العجلة الأخرى على المحور</string>
+    <string name="notification_alert_slow_leak">الإطار يفقد الضغط ببطء</string>
+    <string name="notification_alert_hot_wheel">العجلة أسخن بكثير من غيرها</string>
+    <string name="notification_alert_sensor_faulty">حساس TPMS يرسل قيمًا خاطئة</string>
+    <string name="alert_card_axle_gap">أقل من الجهة الأخرى</string>
+    <string name="alert_card_slow_leak">تسرب بطيء</string>
+    <string name="alert_card_hot_wheel">عجلة ساخنة</string>
+    <string name="alert_card_sensor_faulty">الحساس معطل</string>
+    <string name="alert_advice_axle_gap">افحص هذا الإطار وانفخه مثل الآخر</string>
+    <string name="alert_advice_slow_leak">فقد هواءً أكثر بوضوح من غيره هذا الأسبوع — افحصه بحثًا عن مسمار</string>
+    <string name="alert_advice_hot_wheel">قد تكون المكابح عالقة أو المحمل تالفًا — افحص عند أول توقف</string>
+    <string name="alert_advice_sensor_faulty">القراءات تقفز ثم تعود — الحساس أو بطاريته يتعطل</string>
+    <string name="alert_advice_lost_fault">كان الضغط ينخفض قبل أن يتوقف الحساس — توقف وافحص الإطار</string>
+    <string name="alert_window_do_not_repeat">لا تكرر</string>
+    <string name="alert_window_mate_format">العجلة الأخرى %1$s</string>
+    <string name="alert_banner_cold_hint">منخفض في كل العجلات بالتساوي — على الأرجح بسبب البرد. انفخ إلى الضغط الموصى به</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">تم العثور على حساس جديد: %1$s. خصصه لعجلة</string>
+    <string name="main_new_sensor_action">تخصيص</string>
+    <string name="service_aa55_ack_title">مستقبل 55AA: تأكيد الإطارات (تجربة)</string>
+    <string name="service_aa55_ack_summary">يرسل تأكيدًا بعد كل إطار للإطار. إذا توقف المستقبل عن تكرار القيم القديمة، يُكتشف الحساس الصامت خلال دقائق. يعرض سجل الأحداث عدد الإطارات في الدقيقة لكل عجلة. أعد توصيل المستقبل بعد التبديل.</string>
 </resources>

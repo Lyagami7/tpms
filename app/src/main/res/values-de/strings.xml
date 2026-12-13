@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">Hohe Reifentemperatur erkannt</string>
     <string name="notification_alert_battery_low">Batterie des TPMS-Sensors schwach</string>
     <string name="notification_alert_pressure_drop">Schneller Druckverlust</string>
-    <string name="notification_alert_sensor_lost">Signal des TPMS-Sensors verloren</string>
+    <string name="notification_alert_sensor_lost">TPMS-Sensor antwortet nicht</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">Druck: %1$s</string>
     <string name="alert_monitoring_title">Die Reifendrucküberwachung funktioniert nicht</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">Niedriger Druck</string>
     <string name="alert_card_high">Hoher Druck</string>
-    <string name="alert_card_lost">Kein Signal</string>
+    <string name="alert_card_lost">Sensor antwortet nicht</string>
     <string name="alert_card_high_temp">Reifen überhitzt</string>
     <string name="alert_card_low_battery">Sensorbatterie</string>
     <string name="alert_card_drop">Schneller Druckverlust</string>
@@ -244,7 +244,7 @@
     <string name="settings_about_credits">3D-Automodell: „Generic Sedan Car“ von MMC Works (CC BY 4.0).</string>
     <string name="alert_advice_low">Halten Sie an einer sicheren Stelle an und prüfen Sie den Reifen</string>
     <string name="alert_advice_high">Senken Sie den Druck auf den empfohlenen Wert</string>
-    <string name="alert_advice_lost">Kein Signal vom Sensor — Sensor und Empfänger prüfen</string>
+    <string name="alert_advice_lost">Meist ist die Sensorbatterie leer — Sensor bei Gelegenheit prüfen</string>
     <string name="alert_advice_high_temp">Der Reifen überhitzt — fahren Sie langsamer</string>
     <string name="alert_advice_low_battery">Lassen Sie die Sensorbatterie beim nächsten Service tauschen</string>
     <string name="alert_advice_drop">Fahren Sie langsamer, halten Sie an einer sicheren Stelle an und prüfen Sie den Reifen</string>
@@ -365,4 +365,29 @@
     <string name="head_unit_step_topway_no_sleep">„Kein Ruhezustand“ wählen</string>
     <string name="head_unit_step_topway_no_sleep_hint">Einstellungen → Allgemein → Ruhezustand → „Kein Ruhezustand“ (No sleep). Das Autoradio startet dann nach dem Einschalten der Zündung neu und startet TPMS Monitor selbst. Der Start dauert etwas länger, aber die Überwachung geht nicht verloren.</string>
     <string name="onboarding_step_language">Wählen Sie die Sprache der App. Sie können sie später in den Einstellungen ändern.</string>
+    <string name="alert_short_axle_gap">NIEDRIGER</string>
+    <string name="alert_short_slow_leak">SCHLEICHEND</string>
+    <string name="alert_short_hot_wheel">HEISS</string>
+    <string name="alert_short_sensor_faulty">SENSOR?</string>
+    <string name="notification_alert_axle_gap">Niedrigerer Druck als das andere Rad der Achse</string>
+    <string name="notification_alert_slow_leak">Reifen verliert langsam Druck</string>
+    <string name="notification_alert_hot_wheel">Rad viel heißer als die anderen</string>
+    <string name="notification_alert_sensor_faulty">TPMS-Sensor sendet falsche Werte</string>
+    <string name="alert_card_axle_gap">Niedriger als die andere Seite</string>
+    <string name="alert_card_slow_leak">Schleichender Druckverlust</string>
+    <string name="alert_card_hot_wheel">Heißes Rad</string>
+    <string name="alert_card_sensor_faulty">Sensor defekt</string>
+    <string name="alert_advice_axle_gap">Reifen prüfen und wie den anderen befüllen</string>
+    <string name="alert_advice_slow_leak">Hat diese Woche deutlich mehr Luft verloren als die anderen — auf einen Nagel prüfen</string>
+    <string name="alert_advice_hot_wheel">Evtl. schleift eine Bremse oder ein Lager ist defekt — beim nächsten Halt prüfen</string>
+    <string name="alert_advice_sensor_faulty">Die Werte springen weg und zurück — Sensor oder Batterie defekt</string>
+    <string name="alert_advice_lost_fault">Der Druck fiel, bevor der Sensor verstummte — anhalten und Reifen prüfen</string>
+    <string name="alert_window_do_not_repeat">Nicht wiederholen</string>
+    <string name="alert_window_mate_format">anderes Rad %1$s</string>
+    <string name="alert_banner_cold_hint">An allen Rädern gleich niedrig — vermutlich die Kälte. Auf den empfohlenen Druck befüllen</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">Neuer Sensor gefunden: %1$s. Einem Rad zuordnen</string>
+    <string name="main_new_sensor_action">Zuordnen</string>
+    <string name="service_aa55_ack_title">55AA-Empfänger: Frames bestätigen (Experiment)</string>
+    <string name="service_aa55_ack_summary">Sendet nach jedem Reifen-Frame eine Bestätigung. Wiederholt der Empfänger dann keine alten Werte mehr, wird ein verstummter Sensor in Minuten erkannt. Das Ereignisprotokoll zeigt Frames pro Minute je Rad. Nach dem Umschalten den Empfänger neu verbinden.</string>
 </resources>

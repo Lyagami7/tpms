@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">Température des pneus élevée</string>
     <string name="notification_alert_battery_low">Pile du capteur TPMS faible</string>
     <string name="notification_alert_pressure_drop">Perte de pression rapide</string>
-    <string name="notification_alert_sensor_lost">Signal du capteur TPMS perdu</string>
+    <string name="notification_alert_sensor_lost">Le capteur TPMS ne répond pas</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">Pression : %1$s</string>
     <string name="alert_monitoring_title">La surveillance de la pression des pneus ne fonctionne pas</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">Pression basse</string>
     <string name="alert_card_high">Pression élevée</string>
-    <string name="alert_card_lost">Pas de signal</string>
+    <string name="alert_card_lost">Le capteur ne répond pas</string>
     <string name="alert_card_high_temp">Pneu en surchauffe</string>
     <string name="alert_card_low_battery">Pile du capteur</string>
     <string name="alert_card_drop">Perte de pression rapide</string>
@@ -245,7 +245,7 @@
     <string name="settings_about_credits">Modèle 3D de voiture : « Generic Sedan Car » par MMC Works (CC BY 4.0).</string>
     <string name="alert_advice_low">Arrêtez-vous en lieu sûr et vérifiez le pneu</string>
     <string name="alert_advice_high">Ramenez la pression à la valeur recommandée</string>
-    <string name="alert_advice_lost">Pas de signal du capteur — vérifiez le capteur et le récepteur</string>
+    <string name="alert_advice_lost">Le plus souvent, la pile du capteur est vide — vérifiez-le quand vous pourrez</string>
     <string name="alert_advice_high_temp">Le pneu surchauffe — ralentissez</string>
     <string name="alert_advice_low_battery">Faites remplacer la pile du capteur au prochain entretien</string>
     <string name="alert_advice_drop">Ralentissez, arrêtez-vous en lieu sûr et inspectez le pneu</string>
@@ -367,4 +367,29 @@
     <string name="head_unit_step_topway_no_sleep">Choisissez « Pas de veille »</string>
     <string name="head_unit_step_topway_no_sleep_hint">Réglages → Général → Veille → « Pas de veille » (No sleep). L’autoradio redémarre alors après le contact et lance TPMS Monitor tout seul. Le démarrage est un peu plus long, mais la surveillance n’est pas perdue.</string>
     <string name="onboarding_step_language">Choisissez la langue de l’application. Vous pourrez la changer plus tard dans les Réglages.</string>
+    <string name="alert_short_axle_gap">PLUS BAS</string>
+    <string name="alert_short_slow_leak">FUITE LENTE</string>
+    <string name="alert_short_hot_wheel">CHAUD</string>
+    <string name="alert_short_sensor_faulty">CAPTEUR ?</string>
+    <string name="notification_alert_axle_gap">Pression plus basse que l’autre roue de l’essieu</string>
+    <string name="notification_alert_slow_leak">Le pneu perd lentement de la pression</string>
+    <string name="notification_alert_hot_wheel">Roue bien plus chaude que les autres</string>
+    <string name="notification_alert_sensor_faulty">Le capteur TPMS envoie des valeurs erronées</string>
+    <string name="alert_card_axle_gap">Plus bas que l’autre côté</string>
+    <string name="alert_card_slow_leak">Fuite lente</string>
+    <string name="alert_card_hot_wheel">Roue chaude</string>
+    <string name="alert_card_sensor_faulty">Capteur défectueux</string>
+    <string name="alert_advice_axle_gap">Vérifiez ce pneu et gonflez-le comme l’autre</string>
+    <string name="alert_advice_slow_leak">A perdu nettement plus d’air que les autres cette semaine — cherchez un clou</string>
+    <string name="alert_advice_hot_wheel">Un frein frotte peut-être ou un roulement lâche — vérifiez au prochain arrêt</string>
+    <string name="alert_advice_sensor_faulty">Les valeurs sautent puis reviennent — le capteur ou sa pile est défaillant</string>
+    <string name="alert_advice_lost_fault">La pression baissait avant que le capteur se taise — arrêtez-vous et vérifiez le pneu</string>
+    <string name="alert_window_do_not_repeat">Ne plus répéter</string>
+    <string name="alert_window_mate_format">autre roue %1$s</string>
+    <string name="alert_banner_cold_hint">Bas sur toutes les roues — sans doute le froid. Regonflez à la pression recommandée</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">Nouveau capteur détecté : %1$s. Attribuez-le à une roue</string>
+    <string name="main_new_sensor_action">Attribuer</string>
+    <string name="service_aa55_ack_title">Récepteur 55AA : acquitter les trames (essai)</string>
+    <string name="service_aa55_ack_summary">Envoie un accusé après chaque trame de pneu. Si le récepteur cesse alors de répéter les anciennes valeurs, un capteur muet est repéré en quelques minutes. Le journal montre les trames par minute et par roue. Reconnectez le récepteur après le changement.</string>
 </resources>

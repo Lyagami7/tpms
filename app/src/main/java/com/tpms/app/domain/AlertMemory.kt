@@ -23,7 +23,10 @@ data class AlertMemory(
     val batteryLatched: Boolean = false,
     /** Timestamp of the first reading in the current unbroken run of healthy battery while latched. */
     val batteryOkSinceMs: Long? = null,
-    /** Recent pressures (oldest first, at most one per [AlertEvaluator.SAMPLE_EVERY_MS]) for the rate of loss. */
+    /**
+     * Recent pressures brought to [PressureTemperature.REFERENCE_C] (oldest first, at most one per
+     * [AlertEvaluator.SAMPLE_EVERY_MS]) for the rate of loss.
+     */
     val pressureSamples: List<PressureSample> = emptyList()
 )
 
@@ -33,6 +36,8 @@ data class AlertDecision(
     val alertType: AlertType?,
     val level: AlertLevel?,
     val memory: AlertMemory,
-    /** Fall against the highest pressure of the window, when positive. */
-    val recentDropKpa: Float? = null
+    /** Fall against the highest pressure of the window (at the reference temperature), when positive. */
+    val recentDropKpa: Float? = null,
+    /** Low battery, latched: a quiet icon on the wheel, not an alert. */
+    val batteryLow: Boolean = false
 )

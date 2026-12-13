@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">Wysoka temperatura opony</string>
     <string name="notification_alert_battery_low">Słaba bateria czujnika TPMS</string>
     <string name="notification_alert_pressure_drop">Szybki spadek ciśnienia</string>
-    <string name="notification_alert_sensor_lost">Utracono sygnał czujnika TPMS</string>
+    <string name="notification_alert_sensor_lost">Czujnik TPMS nie odpowiada</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">Ciśnienie: %1$s</string>
     <string name="alert_monitoring_title">Monitorowanie ciśnienia w oponach nie działa</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">Niskie ciśnienie</string>
     <string name="alert_card_high">Wysokie ciśnienie</string>
-    <string name="alert_card_lost">Brak sygnału</string>
+    <string name="alert_card_lost">Czujnik nie odpowiada</string>
     <string name="alert_card_high_temp">Przegrzana opona</string>
     <string name="alert_card_low_battery">Bateria czujnika</string>
     <string name="alert_card_drop">Szybki spadek ciśnienia</string>
@@ -246,7 +246,7 @@
     <string name="settings_about_credits">Model 3D samochodu: „Generic Sedan Car” autorstwa MMC Works (CC BY 4.0).</string>
     <string name="alert_advice_low">Zatrzymaj się w bezpiecznym miejscu i sprawdź oponę</string>
     <string name="alert_advice_high">Obniż ciśnienie do zalecanej wartości</string>
-    <string name="alert_advice_lost">Brak sygnału z czujnika — sprawdź czujnik i odbiornik</string>
+    <string name="alert_advice_lost">Najczęściej wyczerpała się bateria czujnika — sprawdź go, gdy będzie okazja</string>
     <string name="alert_advice_high_temp">Opona się przegrzewa — zwolnij</string>
     <string name="alert_advice_low_battery">Wymień baterię czujnika przy najbliższym serwisie</string>
     <string name="alert_advice_drop">Zwolnij, zatrzymaj się w bezpiecznym miejscu i obejrzyj oponę</string>
@@ -369,4 +369,29 @@
     <string name="head_unit_step_topway_no_sleep">Wybierz „Bez uśpienia”</string>
     <string name="head_unit_step_topway_no_sleep_hint">Ustawienia → Ogólne → Uśpienie → „Bez uśpienia” (No sleep). Radio uruchomi się od nowa po włączeniu zapłonu i samo włączy TPMS Monitor. Start trwa trochę dłużej, ale monitorowanie nie ginie.</string>
     <string name="onboarding_step_language">Wybierz język aplikacji. Możesz go później zmienić w Ustawieniach.</string>
+    <string name="alert_short_axle_gap">NIŻSZE</string>
+    <string name="alert_short_slow_leak">UCHODZI</string>
+    <string name="alert_short_hot_wheel">GORĄCE</string>
+    <string name="alert_short_sensor_faulty">CZUJNIK?</string>
+    <string name="notification_alert_axle_gap">Ciśnienie niższe niż w drugim kole osi</string>
+    <string name="notification_alert_slow_leak">Opona powoli traci ciśnienie</string>
+    <string name="notification_alert_hot_wheel">Koło znacznie cieplejsze od pozostałych</string>
+    <string name="notification_alert_sensor_faulty">Czujnik TPMS wysyła błędne wartości</string>
+    <string name="alert_card_axle_gap">Niższe niż po drugiej stronie</string>
+    <string name="alert_card_slow_leak">Powolny ubytek</string>
+    <string name="alert_card_hot_wheel">Gorące koło</string>
+    <string name="alert_card_sensor_faulty">Czujnik uszkodzony</string>
+    <string name="alert_advice_axle_gap">Sprawdź oponę i dopompuj ją jak drugą</string>
+    <string name="alert_advice_slow_leak">W tym tygodniu straciła wyraźnie więcej powietrza niż inne — sprawdź, czy nie ma gwoździa</string>
+    <string name="alert_advice_hot_wheel">Możliwe, że trze hamulec lub psuje się łożysko — sprawdź na najbliższym postoju</string>
+    <string name="alert_advice_sensor_faulty">Odczyty skaczą i wracają — psuje się czujnik lub jego bateria</string>
+    <string name="alert_advice_lost_fault">Ciśnienie spadało, zanim czujnik ucichł — zatrzymaj się i sprawdź oponę</string>
+    <string name="alert_window_do_not_repeat">Nie powtarzaj</string>
+    <string name="alert_window_mate_format">drugie koło %1$s</string>
+    <string name="alert_banner_cold_hint">Na wszystkich kołach jednakowo — najpewniej zimno. Dopompuj do zalecanego ciśnienia</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">Znaleziono nowy czujnik: %1$s. Przypisz go do koła</string>
+    <string name="main_new_sensor_action">Przypisz</string>
+    <string name="service_aa55_ack_title">Odbiornik 55AA: potwierdzaj ramki (eksperyment)</string>
+    <string name="service_aa55_ack_summary">Po każdej ramce opony wysyła potwierdzenie. Jeśli odbiornik przestanie powtarzać stare wartości, milczący czujnik zostanie wykryty w kilka minut. Dziennik zdarzeń pokazuje ramki na minutę dla każdego koła. Po zmianie podłącz odbiornik ponownie.</string>
 </resources>

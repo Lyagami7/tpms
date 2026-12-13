@@ -11,7 +11,7 @@
     <string name="notification_alert_high_temp">Висока температура шини</string>
     <string name="notification_alert_battery_low">Розряджається батарея датчика TPMS</string>
     <string name="notification_alert_pressure_drop">Швидка втрата тиску</string>
-    <string name="notification_alert_sensor_lost">Втрачено сигнал датчика TPMS</string>
+    <string name="notification_alert_sensor_lost">Датчик TPMS не відповідає</string>
     <string name="notification_alert_title_format">%1$s · %2$s</string>
     <string name="notification_alert_pressure_format">Тиск: %1$s</string>
     <string name="alert_monitoring_title">Моніторинг тиску в шинах не працює</string>
@@ -176,7 +176,7 @@
     <string name="unit_bar">Bar</string>
     <string name="alert_card_low">Низький тиск</string>
     <string name="alert_card_high">Високий тиск</string>
-    <string name="alert_card_lost">Немає сигналу</string>
+    <string name="alert_card_lost">Датчик не відповідає</string>
     <string name="alert_card_high_temp">Перегрів шини</string>
     <string name="alert_card_low_battery">Батарея датчика</string>
     <string name="alert_card_drop">Швидка втрата тиску</string>
@@ -246,7 +246,7 @@
     <string name="settings_about_credits">3D-модель автомобіля: «Generic Sedan Car», MMC Works (CC BY 4.0).</string>
     <string name="alert_advice_low">Зупиніться в безпечному місці й перевірте шину</string>
     <string name="alert_advice_high">Знизьте тиск до норми</string>
-    <string name="alert_advice_lost">Немає сигналу від датчика — перевірте датчик і приймач</string>
+    <string name="alert_advice_lost">Найчастіше сіла батарея датчика — перевірте датчик, коли буде зручно</string>
     <string name="alert_advice_high_temp">Шина перегрілася — знизьте швидкість</string>
     <string name="alert_advice_low_battery">Замініть батарею датчика під час найближчого обслуговування</string>
     <string name="alert_advice_drop">Знизьте швидкість, зупиніться в безпечному місці й огляньте шину</string>
@@ -369,4 +369,29 @@
     <string name="head_unit_step_topway_no_sleep">Виберіть режим «Без сну»</string>
     <string name="head_unit_step_topway_no_sleep_hint">Налаштування → Загальні (General) → Сон (Sleep) → «Без сну» (No sleep). Тоді після ввімкнення запалювання магнітола завантажується заново й сама запускає TPMS Monitor. Вмикається трохи довше, зате моніторинг не губиться.</string>
     <string name="onboarding_step_language">Виберіть мову застосунку. Її можна змінити пізніше в налаштуваннях.</string>
+    <string name="alert_short_axle_gap">НИЖЧЕ</string>
+    <string name="alert_short_slow_leak">ТРАВИТЬ</string>
+    <string name="alert_short_hot_wheel">ГАРЯЧЕ</string>
+    <string name="alert_short_sensor_faulty">ДАТЧИК?</string>
+    <string name="notification_alert_axle_gap">Тиск нижчий, ніж на сусідньому колесі осі</string>
+    <string name="notification_alert_slow_leak">Шина повільно спускає</string>
+    <string name="notification_alert_hot_wheel">Колесо значно гарячіше за інші</string>
+    <string name="notification_alert_sensor_faulty">Датчик TPMS надсилає хибні значення</string>
+    <string name="alert_card_axle_gap">Нижче, ніж на сусідньому</string>
+    <string name="alert_card_slow_leak">Повільно спускає</string>
+    <string name="alert_card_hot_wheel">Колесо гарячіше за інші</string>
+    <string name="alert_card_sensor_faulty">Датчик несправний</string>
+    <string name="alert_advice_axle_gap">Перевірте шину й підкачайте її як сусідню</string>
+    <string name="alert_advice_slow_leak">За тиждень втратила помітно більше за інші — перевірте шину на цвях</string>
+    <string name="alert_advice_hot_wheel">Можливо, підклинює гальмо або підшипник — перевірте на найближчій зупинці</string>
+    <string name="alert_advice_sensor_faulty">Показники стрибають і повертаються — несправний датчик або його батарея</string>
+    <string name="alert_advice_lost_fault">Перед втратою сигналу тиск падав — зупиніться й перевірте шину</string>
+    <string name="alert_window_do_not_repeat">Не повторювати</string>
+    <string name="alert_window_mate_format">на сусідньому %1$s</string>
+    <string name="alert_banner_cold_hint">На всіх колесах однаково — найімовірніше, холод. Підкачайте до рекомендованого тиску</string>
+    <string name="alert_banner_group_format">%1$s: %2$s</string>
+    <string name="main_new_sensor_hint">Знайдено новий датчик: %1$s. Призначте його колесу</string>
+    <string name="main_new_sensor_action">Призначити</string>
+    <string name="service_aa55_ack_title">Приймач 55AA: підтверджувати кадри (експеримент)</string>
+    <string name="service_aa55_ack_summary">Після кожного кадру шини надсилає приймачу підтвердження. Якщо приймач перестане повторювати старі значення, датчик, що замовк, знайдеться за лічені хвилини. Журнал подій показує кількість кадрів за хвилину по колесах. Після перемикання перепідключіть приймач.</string>
 </resources>
