@@ -1,17 +1,14 @@
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
--keep class com.tpms.app.** { *; }
+# R8 shrinks and optimizes; names stay readable so the diagnostic report's stack traces
+# (CrashReportFormatter) need no mapping file. Hilt, Room, Compose and AndroidX bring their own
+# consumer rules; manifest components (service, receivers, widgets, activities) are kept by AAPT.
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Hilt
--keep class dagger.hilt.** { *; }
--keep class javax.inject.** { *; }
--keep class * extends dagger.hilt.android.internal.managers.ViewComponentManager$FragmentContextWrapper { *; }
+# HeadUnitSignalReader reads android.os.SystemProperties by reflection (a framework class, not ours).
 
-# Room
--keep class * extends androidx.room.RoomDatabase
--keep @androidx.room.Entity class *
--dontwarn androidx.room.paging.**
-
-# USB / serialization used in settings export
--keepclassmembers class * {
-    @com.google.gson.annotations.SerializedName <fields>;
+# Enum values are persisted and imported by name (settings, alert state): keep the constants.
+-keepclassmembers enum com.tpms.app.** {
+    <fields>;
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
 }

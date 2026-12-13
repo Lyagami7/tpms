@@ -17,12 +17,12 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "com.tpms.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.tpms.app"
         minSdk = 28 // Android 9 — applies to debug and release
-        targetSdk = 35
+        targetSdk = 36
         versionCode = project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 1
         versionName = project.findProperty("versionName")?.toString() ?: "1.1.7-dev"
         // The app's languages (res/xml/locales_config.xml, AppLanguage): drop the libraries' other
@@ -49,6 +49,7 @@ android {
         }
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -71,6 +72,12 @@ android {
     buildFeatures {
         compose = true
     }
+}
+
+// Room schema history (commit app/schemas): needed to write and test real migrations, so a schema
+// change does not fall back to wiping the history that the slow-leak check reads.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
