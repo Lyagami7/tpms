@@ -75,15 +75,32 @@ class AlertCoordinator @Inject constructor(
     fun onServiceCreated() {
         active = true
         if (!loaded) {
-            heartbeatStore.alertPresentationBlocking()?.let { stored ->
-                state = AlertPresentation.decode(stored)
-                persisted = stored
-                loaded = true
+            val stored = heartbeatStore.alertPresentationBlocking()
+            if (stored != null) {
+                adopt(stored)
+            } else {
+                // The bounded read timed out (slow flash at boot): read again off the main thread.
+                // Until then nothing is persisted, so the stored state cannot be overwritten.
+                heartbeatStore.loadAlertPresentationAsync { late ->
+                    handler.post {
+                        if (loaded) return@post
+                        // The stored state wins over what this process built meanwhile (seconds):
+                        // at worst a signal rings again, an acknowledgement is never lost.
+                        adopt(late)
+                        if (active) recompute()
+                    }
+                }
             }
         }
         notifier.cancelAll()
         sound.prepare()
         recompute()
+    }
+
+    private fun adopt(stored: String) {
+        state = AlertPresentation.decode(stored)
+        persisted = stored
+        loaded = true
     }
 
     /**

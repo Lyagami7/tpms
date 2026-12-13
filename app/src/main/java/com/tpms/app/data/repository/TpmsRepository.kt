@@ -22,6 +22,7 @@ import com.tpms.app.data.settings.SettingsStore
 import com.tpms.app.domain.AlertRank
 import com.tpms.app.domain.AlertTracker
 import com.tpms.app.domain.ConnectionHealthPolicy
+import com.tpms.app.domain.HistoryThrottle
 import com.tpms.app.domain.PressureCalibration
 import com.tpms.app.domain.PressureTemperature
 import com.tpms.app.domain.RecoveryState
@@ -120,6 +121,9 @@ class TpmsRepository @Inject constructor(
     /** Alert history per sensor id (seen sensors only, see [recomputeWheelsLocked]): survives session reopen. */
     private val alertTracker = AlertTracker()
 
+    /** Which wheel readings reach the history database (value or alert changed, else ≤ 1 / min). Under [wheelsLock]. */
+    private val historyThrottle = HistoryThrottle()
+
     /** Far jumps of AA55/Deelife readings wait for confirmation; spikes mark a sensor faulty. Reset per session. Under [wheelsLock]. */
     private val spikeGuard = SpikeGuard()
 
@@ -188,6 +192,12 @@ class TpmsRepository @Inject constructor(
      * and "no session" checks hold while it publishes. Never held across a suspension point.
      */
     private val wheelsLock = Any()
+
+    /**
+     * Innermost lock: only [updateState] takes it, and takes no other lock inside. Declared before
+     * `init`, whose coroutines may already publish a state.
+     */
+    private val stateLock = Any()
 
     init {
         repoScope.launch {
@@ -569,7 +579,8 @@ class TpmsRepository @Inject constructor(
         return stopped
     }
 
-    fun updateState(state: TpmsState) {
+    /** Called from the session loop, the reader path and the restore: [stateLock] keeps the state and its disconnect time in step. */
+    fun updateState(state: TpmsState) = synchronized(stateLock) {
         val wasDisconnected = _state.value is TpmsState.Disconnected
         val isDisconnected = state is TpmsState.Disconnected
         if (isDisconnected && !wasDisconnected) {
@@ -599,7 +610,7 @@ class TpmsRepository @Inject constructor(
         if (result.sensors.isNotEmpty()) {
             // Intentional: any valid frame keeps the connection fresh, on a wheel or not (connection health, ticket 10).
             lastValidFrameAtMs = timestamp
-            debugLog.info(
+            debugLog.frame(
                 "Repository",
                 result.sensors.distinctBy { it.id }.joinToString { sensorSummary(it) }
             )
@@ -618,8 +629,10 @@ class TpmsRepository @Inject constructor(
 
     private suspend fun applySensorUpdate(reading: TireSensor) {
         try {
-            val onWheel = synchronized(wheelsLock) { placeReadingLocked(reading) } ?: return
-            runCatching { sensorDao.insert(onWheel.toReading()) }
+            val toWrite = synchronized(wheelsLock) {
+                placeReadingLocked(reading)?.takeIf { historyThrottle.shouldWrite(it) }
+            } ?: return
+            runCatching { sensorDao.insert(toWrite.toReading()) }
                 .onFailure { debugLog.warn("Repository", "DB insert failed: ${it.message}") }
             pruneHistoryIfDue()
         } catch (e: Exception) {
@@ -877,6 +890,7 @@ class TpmsRepository @Inject constructor(
             if (kept.size != _seenSensors.value.size) _seenSensors.value = kept
             alertTracker.retain(kept.keys)
             heardAt.keys.retainAll(kept.keys)
+            historyThrottle.retain(kept.keys)
             slowLeaks.keys.retainAll(kept.keys)
         }
         _wheels.value = wheels

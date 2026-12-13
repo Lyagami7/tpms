@@ -18,39 +18,38 @@ class BootReceiver : BroadcastReceiver() {
                 .info(TAG, "ACC event: $action (log only)")
             return
         }
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != BootStartScheduler.ACTION_DELAYED_START) {
-            return
-        }
-
-        val attempt = intent.getIntExtra(BootStartScheduler.EXTRA_ATTEMPT, 0)
-        val entryPoint = EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            UsbReceiverEntryPoint::class.java
-        )
-        val debugLog = entryPoint.debugLog()
-
-        debugLog.info(TAG, "Boot event: $action attempt=$attempt — starting TPMS service")
-        runCatching {
-            TpmsMonitorService.start(context)
-        }.onSuccess {
-            BootStartScheduler.cancel(context)
-        }.onFailure { error ->
-            Log.w(TAG, "Foreground service start failed on boot", error)
-            val nextAttempt = attempt + 1
-            if (nextAttempt < BootStartScheduler.maxAttempts()) {
-                debugLog.warn(
-                    TAG,
-                    "Boot start failed: ${error.message} — scheduling retry #$nextAttempt"
-                )
-                BootStartScheduler.scheduleDelayedStart(context, nextAttempt)
-            } else {
-                debugLog.error(TAG, "Boot start failed after ${BootStartScheduler.maxAttempts()} attempts")
-            }
-        }
+        if (action != Intent.ACTION_BOOT_COMPLETED) return
+        startWithRetry(context, attempt = 0, event = action)
     }
 
     companion object {
         private const val TAG = "BootReceiver"
+
+        /**
+         * Starts the monitoring service; if the system refuses, schedules the next delayed attempt
+         * ([BootStartScheduler], delivered to [DelayedBootStartReceiver]).
+         */
+        fun startWithRetry(context: Context, attempt: Int, event: String) {
+            val debugLog = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                UsbReceiverEntryPoint::class.java
+            ).debugLog()
+            debugLog.info(TAG, "Boot event: $event attempt=$attempt — starting TPMS service")
+            val started = runCatching { TpmsMonitorService.start(context) }
+                .onFailure { Log.w(TAG, "Foreground service start failed on boot", it) }
+                .getOrDefault(false)
+            if (started) {
+                BootStartScheduler.cancel(context)
+                return
+            }
+            val nextAttempt = attempt + 1
+            if (nextAttempt < BootStartScheduler.maxAttempts()) {
+                debugLog.warn(TAG, "Boot start refused — scheduling retry #$nextAttempt")
+                BootStartScheduler.scheduleDelayedStart(context, nextAttempt)
+            } else {
+                debugLog.error(TAG, "Boot start refused after ${BootStartScheduler.maxAttempts()} attempts")
+            }
+        }
 
         /**
          * Head unit ACC / wake / quick-boot broadcasts; only logged to see which ones the hardware sends

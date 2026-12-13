@@ -94,18 +94,21 @@ object SettingsExporter {
                     root.optDouble("low_pressure_kpa").takeUnless { it.isNaN() }?.toFloat()
                 )
             },
-            highTempCelsius = root.optDouble("high_temp_celsius", AlertThresholds().highTempCelsius.toDouble()).toFloat(),
+            highTempCelsius = SettingsLimits.highTempCelsius(
+                root.optDouble("high_temp_celsius", AlertThresholds().highTempCelsius.toDouble()).toFloat()
+            ),
             dongleProtocolMode = DongleProtocolMode.entries.find { it.name == protocolName }
                 ?: DongleProtocolMode.AUTO,
-            staleFrameTimeoutMs = root.optLong(
-                "stale_frame_timeout_ms",
-                ConnectionHealthPolicy.DEFAULT_STALE_FRAME_MS
+            staleFrameTimeoutMs = SettingsLimits.staleFrameTimeoutMs(
+                root.optLong("stale_frame_timeout_ms", ConnectionHealthPolicy.DEFAULT_STALE_FRAME_MS)
             ),
             showSpareWheel = showSpare,
-            minLiveWheelPressureKpa = root.optDouble(
-                "min_live_wheel_pressure_kpa",
-                SensorValidatorDefaults.MIN_LIVE_WHEEL_PRESSURE_KPA.toDouble()
-            ).toFloat(),
+            minLiveWheelPressureKpa = SettingsLimits.minLiveWheelPressureKpa(
+                root.optDouble(
+                    "min_live_wheel_pressure_kpa",
+                    SensorValidatorDefaults.MIN_LIVE_WHEEL_PRESSURE_KPA.toDouble()
+                ).toFloat()
+            ),
             // "alert_sound" from older files is ignored: the sound lives in the system channel settings.
             teyesChecklist = TeyesChecklist(
                 autoStart = root.optBoolean("teyes_auto_start", false),

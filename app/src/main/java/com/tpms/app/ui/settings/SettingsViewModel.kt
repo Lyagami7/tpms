@@ -11,6 +11,7 @@ import com.tpms.app.data.repository.TpmsRepository
 import com.tpms.app.data.settings.AppLanguage
 import com.tpms.app.data.settings.AppLocale
 import com.tpms.app.data.settings.SettingsExporter
+import com.tpms.app.data.settings.SettingsLimits
 import com.tpms.app.data.settings.SettingsStore
 import com.tpms.app.data.settings.TeyesChecklist
 import com.tpms.app.data.usb.UsbConnection
@@ -420,7 +421,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun stepHighTemp(up: Boolean) {
-        val next = (_highTemp.value + if (up) HIGH_TEMP_STEP else -HIGH_TEMP_STEP).coerceIn(HIGH_TEMP_MIN, HIGH_TEMP_MAX)
+        val next = (_highTemp.value + if (up) HIGH_TEMP_STEP else -HIGH_TEMP_STEP).coerceIn(SettingsLimits.HIGH_TEMP_MIN_C, SettingsLimits.HIGH_TEMP_MAX_C)
         _highTemp.value = next
         viewModelScope.launch { settingsStore.setHighTempCelsius(next) }
     }
@@ -430,12 +431,12 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun stepStaleFrameTimeout(up: Boolean) {
-        val next = (staleFrameTimeoutSec.value + if (up) 10 else -10).coerceIn(30, 300)
+        val next = (staleFrameTimeoutSec.value + if (up) 10 else -10).coerceIn((SettingsLimits.STALE_FRAME_MIN_MS / 1000).toInt(), (SettingsLimits.STALE_FRAME_MAX_MS / 1000).toInt())
         viewModelScope.launch { settingsStore.setStaleFrameTimeoutMs(next * 1000L) }
     }
 
     fun stepMinLiveWheelPressure(up: Boolean) {
-        val next = (minLiveWheelPressure.value + if (up) 10f else -10f).coerceIn(0f, 500f)
+        val next = (minLiveWheelPressure.value + if (up) 10f else -10f).coerceIn(SettingsLimits.MIN_LIVE_WHEEL_MIN_KPA, SettingsLimits.MIN_LIVE_WHEEL_MAX_KPA)
         viewModelScope.launch { settingsStore.setMinLiveWheelPressureKpa(next) }
     }
 
@@ -513,7 +514,5 @@ class SettingsViewModel @Inject constructor(
     private companion object {
         const val SERVICE_UNLOCK_TAPS = 7
         const val HIGH_TEMP_STEP = 5f
-        const val HIGH_TEMP_MIN = 60f
-        const val HIGH_TEMP_MAX = 120f
     }
 }

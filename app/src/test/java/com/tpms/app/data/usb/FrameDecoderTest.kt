@@ -2,6 +2,9 @@ package com.tpms.app.data.usb
 
 import com.tpms.app.data.usb.protocol.Aa55AuxFrame
 import com.tpms.app.data.usb.protocol.Aa55SerialProtocol
+import com.tpms.app.domain.AlertTracker
+import com.tpms.app.domain.model.AlertLevel
+import com.tpms.app.domain.model.AlertThresholds
 import com.tpms.app.domain.model.DongleProtocol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -63,6 +66,18 @@ class FrameDecoderTest {
     }
 
     @Test
+    fun aa55_flatSpareIsShownOnceTheReceiverReportedItsSensor() {
+        val decoder = FrameDecoder(DongleProtocol.SERIAL_AA55)
+        // Answer to the ID query: slot 05 holds sensor 123456 (checksum = XOR of the bytes before it).
+        val spareId = byteArrayOf(0x55, 0xAA.toByte(), 0x09, 0x05, 0x12, 0x34, 0x56, 0x05, 0x86.toByte())
+        assertEquals(listOf(Aa55AuxFrame.SensorId("SP", "12345605")), decoder.decode(spareId, 0L, settings).auxFrames)
+
+        val flat = frames.buildTireStateFrame(tireId = 0x05, pressureRaw = 16, tempRaw = 70)
+        decoder.decode(flat, 1_000L, settings)
+        assertEquals("SP", decoder.decode(flat, 1_500L, settings).sensors.single().id)
+    }
+
+    @Test
     fun aa55_returnsSensorIdFrames() {
         val decoder = FrameDecoder(DongleProtocol.SERIAL_AA55)
         val emptySpare = byteArrayOf(0x55, 0xAA.toByte(), 0x09, 0x05, 0x00, 0x00, 0x00, 0x05, 0xF6.toByte())
@@ -70,6 +85,30 @@ class FrameDecoderTest {
         val result = decoder.decode(emptySpare, 0L, settings)
 
         assertEquals(listOf(Aa55AuxFrame.SensorId("SP", null)), result.auxFrames)
+    }
+
+    @Test
+    fun hid_punctureReachesFaultWhilePressureStillFalls() {
+        val decoder = FrameDecoder(DongleProtocol.HID_GENERIC)
+        val tracker = AlertTracker()
+        val thresholds = AlertThresholds(lowPressureKpa = 184f) // 80 % of a 230 kPa target
+        fun hidFrame(kpa: Int) = byteArrayOf(
+            0x01, 0x00, ((kpa * 10) and 0xFF).toByte(), ((kpa * 10) shr 8).toByte(), 0x14, 0x50
+        )
+        decoder.decode(hidFrame(230), 0L, settings)
+        decoder.decode(hidFrame(230), 60_000L, settings)
+
+        // A puncture: one transmission every 10 s, 30 kPa lower each time, down to 50 kPa.
+        var faultAtMs: Long? = null
+        listOf(200, 170, 140, 110, 80, 50).forEachIndexed { i, kpa ->
+            val at = 70_000L + i * 10_000L
+            decoder.decode(hidFrame(kpa), at, settings).sensors.forEach { sensor ->
+                if (tracker.apply(sensor, thresholds).alertLevel == AlertLevel.FAULT && faultAtMs == null) faultAtMs = at
+            }
+        }
+
+        // Before the tyre is empty, not once the pressure has settled.
+        assertTrue("no FAULT during the fall", faultAtMs != null && faultAtMs!! <= 100_000L)
     }
 
     @Test

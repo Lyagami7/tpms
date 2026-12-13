@@ -4,6 +4,7 @@ import com.tpms.app.data.settings.SensorValidatorDefaults
 import com.tpms.app.data.usb.protocol.Aa55AuxFrame
 import com.tpms.app.data.usb.protocol.Aa55SerialProtocol
 import com.tpms.app.data.usb.protocol.HidGenericProtocol
+import com.tpms.app.domain.WheelLayout
 import com.tpms.app.domain.model.DongleProtocol
 import com.tpms.app.domain.model.TireSensor
 
@@ -35,6 +36,9 @@ class FrameDecoder(
     private val aa55 = Aa55SerialProtocol()
     private val hid = HidGenericProtocol()
 
+    /** This session's AA55 receiver answered the ID query with a sensor in the spare slot. */
+    private var spareHasSensor = false
+
     fun decode(raw: ByteArray, timestamp: Long, settings: DecodeSettings): DecodeResult {
         if (raw.isEmpty()) return DecodeResult.EMPTY
         val parsed: List<TireSensor>
@@ -49,8 +53,14 @@ class FrameDecoder(
                 aux = aa55.drainAuxFrames()
             }
         }
+        aux.filterIsInstance<Aa55AuxFrame.SensorId>()
+            .lastOrNull { it.slot == WheelLayout.SPARE_SLOT }
+            ?.let { spareHasSensor = it.sensorId != null }
+        // The low-pressure guard only stands in for the receiver's empty-slot answer: once slot 05
+        // reported a sensor id, a really flat spare is shown (and gets its alert).
+        val minLiveKpa = if (spareHasSensor) 0f else settings.minLiveWheelPressureKpa
         val sensors = parsed
-            .mapNotNull { SensorValidator.sanitize(it, settings.minLiveWheelPressureKpa) }
+            .mapNotNull { SensorValidator.sanitize(it, minLiveKpa) }
             .mapNotNull { confirmation.offer(it) }
         return DecodeResult(sensors, aux, parsed.size)
     }

@@ -129,6 +129,9 @@ class DongleSession(
                     markClosed("request queue failed")
                     break
                 }
+                // close() may have cancelled between the loop check and the queue (a no-op on a
+                // request not queued yet): cancel the queued one ourselves so requestWait returns.
+                if (isClosed) runCatching { usbRequest.cancel() }
                 val completed = connection.requestWait()
                 if (isClosed) break
                 if (completed == null) {

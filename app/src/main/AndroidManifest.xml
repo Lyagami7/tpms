@@ -44,6 +44,8 @@
     <application
         android:name=".TpmsApplication"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher_ok"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
@@ -99,9 +101,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="com.tpms.app.action.DELAYED_BOOT_START" />
-            </intent-filter>
             <!-- FYT/Teyes ACC and quick-boot events: logged only, for hardware checks. -->
             <intent-filter>
                 <action android:name="com.fyt.boot.ACCON" />
@@ -114,6 +113,11 @@
                 <action android:name="com.carboy.action.ACC_ON" />
             </intent-filter>
         </receiver>
+
+        <!-- Retry of a refused boot start (BootStartScheduler alarm, explicit intent): not exported. -->
+        <receiver
+            android:name=".service.DelayedBootStartReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".service.UsbAttachedReceiver"

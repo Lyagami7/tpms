@@ -94,6 +94,62 @@ class ReadingConfirmationFilterTest {
         assertNull(hid.offer(reading(230f, at = ReadingConfirmationFilter.HID_WINDOW_MS + 1)))
     }
 
+    @Test
+    fun hid_fastLeakIsConfirmedWhileStillFalling() {
+        val hid = ReadingConfirmationFilter.forHid()
+        hid.offer(reading(230f, at = 0L))
+        hid.offer(reading(230f, at = 60_000L))
+        // A puncture: 30 kPa between transmissions 10 s apart, never twice the same value.
+        val passed = listOf(200f, 170f, 140f, 110f, 80f, 50f).mapIndexedNotNull { i, kpa ->
+            hid.offer(reading(kpa, at = 70_000L + i * 10_000L))?.pressureKpa
+        }
+        assertEquals(listOf(170f, 110f, 50f), passed)
+    }
+
+    @Test
+    fun hid_fallWithoutConfirmedBaselineIsConfirmed() {
+        val hid = ReadingConfirmationFilter.forHid()
+        assertNull(hid.offer(reading(150f, at = 0L)))
+        assertEquals(120f, hid.offer(reading(120f, at = 10_000L))!!.pressureKpa, 0.01f)
+    }
+
+    @Test
+    fun hid_singleLowFrameBetweenNormalOnesIsDropped() {
+        val hid = ReadingConfirmationFilter.forHid()
+        hid.offer(reading(230f, at = 0L))
+        hid.offer(reading(230f, at = 60_000L))
+        assertNull(hid.offer(reading(40f, at = 120_000L)))
+        // The next real transmission is back near the confirmed value: the low frame never passes.
+        assertEquals(229f, hid.offer(reading(229f, at = 180_000L))!!.pressureKpa, 0.01f)
+    }
+
+    @Test
+    fun hid_risingJumpStillNeedsASecondCloseReading() {
+        val hid = ReadingConfirmationFilter.forHid()
+        hid.offer(reading(200f, at = 0L))
+        hid.offer(reading(200f, at = 60_000L))
+        assertNull(hid.offer(reading(260f, at = 120_000L)))
+        assertNull(hid.offer(reading(300f, at = 130_000L)))
+    }
+
+    @Test
+    fun hid_twoLeakFlaggedTransmissionsConfirm() {
+        val hid = ReadingConfirmationFilter.forHid()
+        hid.offer(reading(230f, at = 0L))
+        hid.offer(reading(230f, at = 60_000L))
+        val leak = SensorFlags(leak = true)
+        assertNull(hid.offer(reading(215f, flags = leak, at = 70_000L)))
+        // Not a fall and 10 kPa apart: only the leak flag confirms it.
+        assertEquals(225f, hid.offer(reading(225f, flags = leak, at = 75_000L))!!.pressureKpa, 0.01f)
+    }
+
+    @Test
+    fun aa55_doesNotConfirmFalls() {
+        // The AA55 receiver repeats its cache: a real change confirms by repetition, so no fall rule.
+        assertNull(filter.offer(reading(200f, at = 0L)))
+        assertNull(filter.offer(reading(180f, at = 1_000L)))
+    }
+
     private fun reading(
         pressureKpa: Float,
         id: String = "FL",

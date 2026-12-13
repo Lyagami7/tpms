@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 11 and lower. Only the settings travel: the run marker / alert state (tpms_heartbeat),
+    the last readings (tpms_last_known) and the history (tpms.db) belong to this device and this car;
+    restored elsewhere they would raise a false "killed in sleep" and stale alerts.
+-->
+<full-backup-content>
+    <exclude domain="file" path="datastore/tpms_heartbeat.preferences_pb" />
+    <exclude domain="file" path="datastore/tpms_last_known.preferences_pb" />
+    <exclude domain="database" path="tpms.db" />
+    <exclude domain="database" path="tpms.db-wal" />
+    <exclude domain="database" path="tpms.db-shm" />
+</full-backup-content>

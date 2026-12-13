@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: same rules as backup_rules.xml, for cloud backup and device transfer. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="datastore/tpms_heartbeat.preferences_pb" />
+        <exclude domain="file" path="datastore/tpms_last_known.preferences_pb" />
+        <exclude domain="database" path="tpms.db" />
+        <exclude domain="database" path="tpms.db-wal" />
+        <exclude domain="database" path="tpms.db-shm" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="datastore/tpms_heartbeat.preferences_pb" />
+        <exclude domain="file" path="datastore/tpms_last_known.preferences_pb" />
+        <exclude domain="database" path="tpms.db" />
+        <exclude domain="database" path="tpms.db-wal" />
+        <exclude domain="database" path="tpms.db-shm" />
+    </device-transfer>
+</data-extraction-rules>

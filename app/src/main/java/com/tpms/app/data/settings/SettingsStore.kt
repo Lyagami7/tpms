@@ -151,17 +151,15 @@ class SettingsStore @Inject constructor(
                 _targetPressureKpa.value = target
                 _thresholds.value = PressureTarget.thresholds(
                     targetKpa = target,
-                    highTempCelsius = prefs[KEY_HIGH_TEMP] ?: AlertThresholds().highTempCelsius
+                    highTempCelsius = SettingsLimits.highTempCelsius(prefs[KEY_HIGH_TEMP])
                 )
 
                 _dongleProtocolMode.value = prefs[KEY_DONGLE_PROTOCOL]?.let { name ->
                     DongleProtocolMode.entries.find { it.name == name }
                 } ?: DongleProtocolMode.AUTO
 
-                _staleFrameTimeoutMs.value =
-                    prefs[KEY_STALE_FRAME_TIMEOUT_MS] ?: ConnectionHealthPolicy.DEFAULT_STALE_FRAME_MS
-                _silenceTimeoutMs.value =
-                    prefs[KEY_SILENCE_TIMEOUT_MS] ?: ConnectionHealthPolicy.DEFAULT_SILENCE_MS
+                _staleFrameTimeoutMs.value = SettingsLimits.staleFrameTimeoutMs(prefs[KEY_STALE_FRAME_TIMEOUT_MS])
+                _silenceTimeoutMs.value = SettingsLimits.silenceTimeoutMs(prefs[KEY_SILENCE_TIMEOUT_MS])
 
                 val showSpare = prefs[KEY_SHOW_SPARE_WHEEL] ?: false
                 _showSpareWheel.value = showSpare
@@ -173,8 +171,7 @@ class SettingsStore @Inject constructor(
 
                 _pressureOffsets.value = PressureCalibration.decode(prefs[KEY_PRESSURE_OFFSETS])
 
-                _minLiveWheelPressureKpa.value =
-                    prefs[KEY_MIN_LIVE_WHEEL_PRESSURE] ?: SensorValidatorDefaults.MIN_LIVE_WHEEL_PRESSURE_KPA
+                _minLiveWheelPressureKpa.value = SettingsLimits.minLiveWheelPressureKpa(prefs[KEY_MIN_LIVE_WHEEL_PRESSURE])
 
                 _teyesChecklist.value = TeyesChecklist(
                     autoStart = prefs[KEY_TEYES_AUTO_START] ?: false,
@@ -217,7 +214,7 @@ class SettingsStore @Inject constructor(
     }
 
     suspend fun setHighTempCelsius(celsius: Float) {
-        context.settingsDataStore.edit { it[KEY_HIGH_TEMP] = celsius }
+        context.settingsDataStore.edit { it[KEY_HIGH_TEMP] = SettingsLimits.highTempCelsius(celsius) }
     }
 
     suspend fun setDongleProtocolMode(mode: DongleProtocolMode) {
@@ -225,7 +222,7 @@ class SettingsStore @Inject constructor(
     }
 
     suspend fun setStaleFrameTimeoutMs(timeoutMs: Long) {
-        context.settingsDataStore.edit { it[KEY_STALE_FRAME_TIMEOUT_MS] = timeoutMs }
+        context.settingsDataStore.edit { it[KEY_STALE_FRAME_TIMEOUT_MS] = SettingsLimits.staleFrameTimeoutMs(timeoutMs) }
     }
 
     suspend fun setShowSpareWheel(enabled: Boolean) {
@@ -233,7 +230,7 @@ class SettingsStore @Inject constructor(
     }
 
     suspend fun setMinLiveWheelPressureKpa(value: Float) {
-        context.settingsDataStore.edit { it[KEY_MIN_LIVE_WHEEL_PRESSURE] = value }
+        context.settingsDataStore.edit { it[KEY_MIN_LIVE_WHEEL_PRESSURE] = SettingsLimits.minLiveWheelPressureKpa(value) }
     }
 
     suspend fun setWheelMapping(slot: String, sensorId: String) {
@@ -358,11 +355,11 @@ class SettingsStore @Inject constructor(
         context.settingsDataStore.edit { prefs ->
             prefs[KEY_PRESSURE_UNIT] = imported.pressureUnit.name
             prefs[KEY_TARGET_PRESSURE] = PressureTarget.clamp(imported.targetPressureKpa)
-            prefs[KEY_HIGH_TEMP] = imported.highTempCelsius
+            prefs[KEY_HIGH_TEMP] = SettingsLimits.highTempCelsius(imported.highTempCelsius)
             prefs[KEY_DONGLE_PROTOCOL] = imported.dongleProtocolMode.name
-            prefs[KEY_STALE_FRAME_TIMEOUT_MS] = imported.staleFrameTimeoutMs
+            prefs[KEY_STALE_FRAME_TIMEOUT_MS] = SettingsLimits.staleFrameTimeoutMs(imported.staleFrameTimeoutMs)
             prefs[KEY_SHOW_SPARE_WHEEL] = imported.showSpareWheel
-            prefs[KEY_MIN_LIVE_WHEEL_PRESSURE] = imported.minLiveWheelPressureKpa
+            prefs[KEY_MIN_LIVE_WHEEL_PRESSURE] = SettingsLimits.minLiveWheelPressureKpa(imported.minLiveWheelPressureKpa)
             prefs[KEY_TEYES_AUTO_START] = imported.teyesChecklist.autoStart
             prefs[KEY_TEYES_BATTERY] = imported.teyesChecklist.batteryUnrestricted
             prefs[KEY_TEYES_LOCK] = imported.teyesChecklist.lockInRecents

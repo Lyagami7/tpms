@@ -54,4 +54,27 @@ class UsbDebugLogTest {
         log.usb("T", "attached")
         assertEquals(1, log.entries.value.size)
     }
+
+    @Test
+    fun framesDoNotPushEventsOut() {
+        logEnabled.value = true
+        debugEnabled.value = true
+        log.info("Repository", "Session opened")
+        repeat(5_000) { log.frame("Repository", "FL 230 kPa") }
+        repeat(5_000) { log.raw("TPMS_RAW", "55 AA") }
+
+        val messages = log.entries.value.map { it.message }
+        assertTrue("Session opened" in messages)
+        assertTrue(log.entries.value.size <= 800)
+    }
+
+    @Test
+    fun concurrentAppendsAreNotLost() {
+        logEnabled.value = true
+        val threads = List(4) { t -> Thread { repeat(100) { log.info("T$t", "line $it") } } }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+
+        assertEquals(400, log.entries.value.size)
+    }
 }

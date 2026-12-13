@@ -19,7 +19,7 @@ object BootStartScheduler {
     fun scheduleDelayedStart(context: Context, attempt: Int = 0) {
         val delayMs = RETRY_DELAYS_MS.getOrElse(attempt) { RETRY_DELAYS_MS.last() }
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, BootReceiver::class.java).apply {
+        val intent = Intent(context, DelayedBootStartReceiver::class.java).apply {
             action = ACTION_DELAYED_START
             putExtra(EXTRA_ATTEMPT, attempt)
         }
@@ -48,7 +48,7 @@ object BootStartScheduler {
     }
 
     fun cancel(context: Context) {
-        val intent = Intent(context, BootReceiver::class.java).apply {
+        val intent = Intent(context, DelayedBootStartReceiver::class.java).apply {
             action = ACTION_DELAYED_START
         }
         val pending = PendingIntent.getBroadcast(

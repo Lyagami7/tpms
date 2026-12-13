@@ -25,6 +25,8 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "tpms.db")
+            // Last resort only: a schema change needs an explicit Migration (schemas in app/schemas),
+            // or the history the slow-leak check compares against is wiped.
             .fallbackToDestructiveMigration()
             .build()
 

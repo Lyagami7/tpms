@@ -579,9 +579,10 @@ class TpmsMonitorService : Service() {
     }
 
     private suspend fun refreshOutputs() {
-        runCatching { updateWidget() }
-        runCatching { updateFloatingOverlay() }
-        runCatching { evaluateMonitoringHealth() }
+        // Cancellable: a plain runCatching would swallow the cancellation of the UI job.
+        runCatchingCancellable { updateWidget() }
+        runCatchingCancellable { updateFloatingOverlay() }
+        runCatchingCancellable { evaluateMonitoringHealth() }
         recordHeartbeatIfDue()
         withContext(Dispatchers.Main) {
             runCatching { refreshPersistentNotification() }
@@ -592,7 +593,7 @@ class TpmsMonitorService : Service() {
         val now = System.currentTimeMillis()
         if (now - lastHeartbeatAtMs < HEARTBEAT_INTERVAL_MS) return
         lastHeartbeatAtMs = now
-        runCatching { heartbeatStore.recordBeat() }
+        runCatchingCancellable { heartbeatStore.recordBeat() }
     }
 
     private fun refreshPersistentNotification() {
@@ -703,13 +704,13 @@ class TpmsMonitorService : Service() {
         private const val EXTRA_USER_START = "com.tpms.app.extra.USER_START"
 
         /**
-         * Ensure the service runs. [userInitiated] (app opened, FrontApp, widget tap, onboarding)
+         * Ensure the service runs; false when the system refused the start. [userInitiated] (app opened, FrontApp, widget tap, onboarding)
          * also wakes the dongle search at full speed; recovery and a running recovery pause are kept.
          */
-        fun start(context: Context, userInitiated: Boolean = false) {
+        fun start(context: Context, userInitiated: Boolean = false): Boolean {
             val intent = Intent(context, TpmsMonitorService::class.java)
             if (userInitiated) intent.putExtra(EXTRA_USER_START, true)
-            startForegroundSafely(context, intent)
+            return startForegroundSafely(context, intent)
         }
 
         /**
@@ -731,13 +732,16 @@ class TpmsMonitorService : Service() {
             startForegroundSafely(context, intent)
         }
 
-        /** Background starts can be refused on API 31+; the liveness alarm retries later. */
-        private fun startForegroundSafely(context: Context, intent: Intent) {
-            try {
-                context.startForegroundService(intent)
-            } catch (e: IllegalStateException) {
-                Log.w(TAG, "Foreground start refused: ${e.message}")
-            }
+        /**
+         * Background starts can be refused on API 31+; the liveness alarm retries later.
+         * Returns false when the system refused the start.
+         */
+        private fun startForegroundSafely(context: Context, intent: Intent): Boolean = try {
+            context.startForegroundService(intent)
+            true
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Foreground start refused: ${e.message}")
+            false
         }
 
         fun stop(context: Context) {

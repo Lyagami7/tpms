@@ -195,6 +195,18 @@ class ServiceHeartbeatStore @Inject constructor(
         boundedBlocking("alertPresentation") { context.heartbeatDataStore.data.first()[KEY_ALERT_PRESENTATION] ?: "" }
 
     /**
+     * The same read off the main thread, for when [alertPresentationBlocking] timed out: [onLoaded]
+     * gets the stored state ("" when none) on an IO thread; not called if the read fails.
+     */
+    fun loadAlertPresentationAsync(onLoaded: (String) -> Unit) {
+        writeScope.launch {
+            runCatching { context.heartbeatDataStore.data.first()[KEY_ALERT_PRESENTATION] ?: "" }
+                .onSuccess(onLoaded)
+                .onFailure { Log.w(TAG, "alertPresentation async read failed", it) }
+        }
+    }
+
+    /**
      * Non-blocking write of the presentation state: only the newest value is written, in order, by
      * one writer; the main thread never waits on disk. Also drops the keys of the old per-wheel
      * notification memory and mute.
