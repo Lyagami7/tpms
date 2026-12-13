@@ -11,6 +11,7 @@ import com.tpms.app.data.usb.DecodeSettings
 import com.tpms.app.data.usb.DongleDetector
 import com.tpms.app.data.usb.DongleSession
 import com.tpms.app.data.usb.FrameDecoder
+import com.tpms.app.data.usb.ReadingConfirmationFilter
 import com.tpms.app.data.usb.UsbConnection
 import com.tpms.app.data.usb.UsbDebugLog
 import com.tpms.app.data.usb.UsbDeviceInfo
@@ -22,15 +23,20 @@ import com.tpms.app.domain.AlertRank
 import com.tpms.app.domain.AlertTracker
 import com.tpms.app.domain.ConnectionHealthPolicy
 import com.tpms.app.domain.PressureCalibration
+import com.tpms.app.domain.PressureTemperature
 import com.tpms.app.domain.RecoveryState
 import com.tpms.app.domain.SensorFreshness
+import com.tpms.app.domain.SlowLeak
+import com.tpms.app.domain.SpikeGuard
 import com.tpms.app.domain.UsbFault
 import com.tpms.app.domain.UsbPermissionPolicy
 import com.tpms.app.domain.UsbPermissionState
 import com.tpms.app.domain.WheelAssignment
 import com.tpms.app.domain.WheelCrossCheck
+import com.tpms.app.domain.WheelCrossCheck.raise
 import com.tpms.app.domain.WheelLayout
 import com.tpms.app.domain.model.AlertLevel
+import com.tpms.app.domain.model.AlertType
 import com.tpms.app.domain.model.DongleProtocol
 import com.tpms.app.domain.model.TireSensor
 import com.tpms.app.domain.model.TpmsState
@@ -113,6 +119,26 @@ class TpmsRepository @Inject constructor(
 
     /** Alert history per sensor id (seen sensors only, see [recomputeWheelsLocked]): survives session reopen. */
     private val alertTracker = AlertTracker()
+
+    /** Far jumps of AA55/Deelife readings wait for confirmation; spikes mark a sensor faulty. Reset per session. Under [wheelsLock]. */
+    private val spikeGuard = SpikeGuard()
+
+    /** When each seen sensor was last heard (a transmission, or a value change on AA55), newest last. Under [wheelsLock]. */
+    private val heardAt = HashMap<String, ArrayDeque<Long>>()
+
+    /** Arrival gaps of readings in this session, to tell an acknowledged AA55 receiver that stopped repeating. Under [wheelsLock]. */
+    private val arrivalGaps = ArrayDeque<Long>()
+    private val lastArrivalAt = HashMap<String, Long>()
+
+    /** Readings and value changes per wheel label since [frameStatsSinceMs], for the log. Under [wheelsLock]. */
+    private val frameStats = HashMap<String, IntArray>()
+    private var frameStatsSinceMs = 0L
+
+    /** Slow leaks found by the last check: sensor id → its pressure (reference temperature) then. Under [wheelsLock]. */
+    private val slowLeaks = HashMap<String, Float>()
+
+    /** The session whose slow-leak check has run (once per session). Under [wheelsLock]. */
+    private var slowLeakCheckedFor: DongleSession? = null
 
     /** Latest snapshot write (empty wheels = clear); conflated, written by one collector in order. */
     private val snapshotWrites = MutableStateFlow<SnapshotWrite?>(null)
@@ -431,7 +457,10 @@ class TpmsRepository @Inject constructor(
                 debugLog.error("Repository", "Failed to open dongle ${UsbDeviceInfo.vidPid(device)}")
                 return null
             }
-            val session = DongleSession(link, FrameDecoder(protocol), debugLog)
+            // Experiment: acknowledged AA55 frames may stop repeating, so one frame = one transmission.
+            val ack = settingsStore.aa55AckFrames.value && protocol.streamsContinuously
+            val confirmation = if (ack) ReadingConfirmationFilter.forHid() else FrameDecoder.defaultConfirmation(protocol)
+            val session = DongleSession(link, FrameDecoder(protocol, confirmation), debugLog, ackFrames = ack)
             dongleOpenedAtMs = session.openedAtMs
             lastFrameAtMs = 0L
             lastValidFrameAtMs = 0L
@@ -443,8 +472,14 @@ class TpmsRepository @Inject constructor(
             synchronized(wheelsLock) {
                 lastSessionProtocol = protocol
                 isReconnecting = false
+                spikeGuard.reset()
+                arrivalGaps.clear()
+                lastArrivalAt.clear()
+                frameStats.clear()
+                frameStatsSinceMs = session.openedAtMs
                 updateState(TpmsState.Connecting(attempt = 0))
             }
+            if (ack) debugLog.info("Repository", "AA55 frame acknowledgements on (experiment)")
             debugLog.info("Repository", "Session opened: ${link.deviceName} (${link.vidPid}) as ${protocol.displayName}")
             session
         } catch (e: Exception) {
@@ -481,9 +516,11 @@ class TpmsRepository @Inject constructor(
                 crossCheckedAtMs = checkNow
                 crossCheckWheels(session, checkNow)
             }
+            logFrameStatsIfDue(session, checkNow)
 
             session.closeReason?.let { return it }
-            if (session.streamsContinuously &&
+            // An acknowledged receiver may only speak when a sensor transmits: no silence limit.
+            if (session.streamsContinuously && !session.ackFrames &&
                 session.silentForMs() > settingsStore.silenceTimeoutMs.value
             ) {
                 return "silence ${session.silentForMs() / 1000}s"
@@ -552,6 +589,9 @@ class TpmsRepository @Inject constructor(
             timestamp,
             DecodeSettings(minLiveWheelPressureKpa = settingsStore.minLiveWheelPressureKpa.value)
         )
+        if (session.ackFrames && result.tireFrames > 0) {
+            session.decoder.ackFrame()?.let { ack -> repeat(result.tireFrames) { session.send(ack) } }
+        }
         result.auxFrames.forEach { logAuxFrame(it) }
         result.auxFrames.filterIsInstance<Aa55AuxFrame.SensorId>()
             .takeIf { it.isNotEmpty() }
@@ -603,17 +643,25 @@ class TpmsRepository @Inject constructor(
      */
     private fun placeReadingLocked(reading: TireSensor): TireSensor? {
         val previous = _seenSensors.value[reading.id]
+        val streaming = streamingNow()
+        recordArrivalLocked(reading)
         // Calibration first: limits, alerts, history and the snapshot all see the corrected pressure.
-        val corrected = PressureCalibration.apply(reading, settingsStore.pressureOffsets.value[reading.id] ?: 0f)
-            .let { it.copy(valueSinceMs = valueSince(it, previous)) }
+        val calibrated = PressureCalibration.apply(reading, settingsStore.pressureOffsets.value[reading.id] ?: 0f)
+        // A repeating receiver repeats a bad transmission too: a far jump waits for confirmation.
+        val confirmed = if (streaming) spikeGuard.offer(calibrated, previous) ?: return null else calibrated
+        val valueSinceMs = valueSince(confirmed, previous)
+        val heard = !streaming || valueSinceMs == confirmed.timestamp
+        countFrameLocked(confirmed.label.ifBlank { confirmed.id }, changed = valueSinceMs == confirmed.timestamp)
+        val corrected = confirmed.copy(valueSinceMs = valueSinceMs, intervalMs = heardIntervalLocked(confirmed.id, confirmed.timestamp, heard))
         // Memory for every seen sensor, so one placed later by a settings change shows its alert.
         val own = alertTracker.apply(corrected, settingsStore.thresholds.value)
-        val sensor = crossCheckLocked(own, previous, streamingProtocol(), own.timestamp)
+        val sensor = sessionAlertsLocked(crossCheckLocked(own, previous, streaming, own.timestamp))
         _seenSensors.update { it + (sensor.id to sensor) }
         recomputeWheelsLocked(pruneAt = sensor.timestamp)
         val afterIds = _wheels.value.values.mapTo(HashSet()) { it.id }
         // A sensor off the wheels only waits for a mapping: no state, alert, history or snapshot.
         if (sensor.id !in afterIds) return null
+        checkSlowLeaksOnceLocked()
         // Live data ends the snapshot state atomically with publishing the reading (see wheelsLock).
         restoredFromSnapshot = false
         lastLiveDataAtMs = sensor.timestamp
@@ -631,8 +679,113 @@ class TpmsRepository @Inject constructor(
         return if (same) previous.valueSinceMs.takeIf { it > 0L } ?: previous.timestamp else reading.timestamp
     }
 
-    private fun streamingProtocol(): Boolean =
-        (activeSession?.protocol ?: lastSessionProtocol)?.streamsContinuously == true
+    /**
+     * The shown values come from a receiver that repeats its slot cache (AA55/Deelife): a sensor is
+     * "heard" when its value changes, not when a frame arrives. False for HID, and for an
+     * acknowledged AA55 session whose frames stopped repeating (one frame = one transmission).
+     */
+    private fun streamingNow(session: DongleSession? = activeSession): Boolean {
+        val protocol = session?.protocol ?: lastSessionProtocol
+        if (protocol?.streamsContinuously != true) return false
+        return !(session?.ackFrames == true && framesStoppedRepeatingLocked())
+    }
+
+    /** Readings of this session arrive seconds apart, not every cycle: the receiver no longer repeats. */
+    private fun framesStoppedRepeatingLocked(): Boolean {
+        if (arrivalGaps.size < MIN_ARRIVAL_GAPS) return false
+        return WheelCrossCheck.median(arrivalGaps.sorted()) >= REPEATING_GAP_MS
+    }
+
+    private fun recordArrivalLocked(reading: TireSensor) {
+        lastArrivalAt[reading.id]?.let { last ->
+            val gap = reading.timestamp - last
+            if (gap > 0L) {
+                arrivalGaps.addLast(gap)
+                while (arrivalGaps.size > ARRIVAL_GAPS_KEPT) arrivalGaps.removeFirst()
+            }
+        }
+        lastArrivalAt[reading.id] = reading.timestamp
+    }
+
+    /** [TireSensor.intervalMs] of sensor [id]: median gap between its last times heard; 0 until two gaps are known. */
+    private fun heardIntervalLocked(id: String, at: Long, heard: Boolean): Long {
+        val times = heardAt.getOrPut(id) { ArrayDeque() }
+        if (heard && times.lastOrNull() != at) {
+            times.addLast(at)
+            while (times.size > HEARD_TIMES_KEPT) times.removeFirst()
+        }
+        if (times.size < 3) return 0L
+        val gaps = times.zipWithNext { a, b -> b - a }.filter { it > 0L }.sorted()
+        return if (gaps.isEmpty()) 0L else WheelCrossCheck.median(gaps)
+    }
+
+    private fun countFrameLocked(label: String, changed: Boolean) {
+        val counts = frameStats.getOrPut(label) { IntArray(2) }
+        counts[0]++
+        if (changed) counts[1]++
+    }
+
+    /** Once a minute on a streaming session: readings and value changes per wheel, for the experiment and diagnostics. */
+    private fun logFrameStatsIfDue(session: DongleSession, now: Long) {
+        if (!session.protocol.streamsContinuously) return
+        val line = synchronized(wheelsLock) {
+            if (now - frameStatsSinceMs < FRAME_STATS_INTERVAL_MS) return
+            frameStatsSinceMs = now
+            val text = frameStats.toSortedMap().entries.joinToString { (label, c) -> "$label ${c[0]}/${c[1]}" }
+            frameStats.clear()
+            text
+        }
+        val mode = if (session.ackFrames) " (acknowledged, ${if (synchronized(wheelsLock) { framesStoppedRepeatingLocked() }) "not repeating" else "repeating"})" else ""
+        debugLog.info("Frames", "Per minute, readings/changes$mode: ${line.ifEmpty { "none" }}")
+    }
+
+    /** Alerts kept for the session: a sensor that sent spikes, a slow leak (until inflated). */
+    private fun sessionAlertsLocked(sensor: TireSensor): TireSensor {
+        var checked = sensor
+        if (spikeGuard.isFaulty(checked.id)) checked = checked.raise(AlertType.SENSOR_FAULTY, AlertLevel.ATTENTION)
+        slowLeaks[checked.id]?.let { foundKpa ->
+            val nowKpa = PressureTemperature.atReference(checked.pressureKpa, checked.temperatureCelsius)
+            if (SlowLeak.refilled(foundKpa, nowKpa)) {
+                slowLeaks.remove(checked.id)
+                debugLog.info("Repository", "Slow leak cleared (inflated): ${checked.id}")
+            } else {
+                checked = checked.raise(AlertType.SLOW_LEAK, AlertLevel.ATTENTION)
+            }
+        }
+        return checked
+    }
+
+    /**
+     * Once per session, when at least three road wheels have been read live: compares each wheel's
+     * pressure with its readings of a few days ago ([SlowLeak]). Reads the database off the lock.
+     */
+    private fun checkSlowLeaksOnceLocked() {
+        val session = activeSession ?: return
+        if (slowLeakCheckedFor === session) return
+        val road = _wheels.value.filterKeys { it != WheelLayout.SPARE_SLOT }.values
+            .filter { it.timestamp >= session.openedAtMs && it.alertType != AlertType.SENSOR_LOST }
+        if (road.size < 3) return
+        slowLeakCheckedFor = session
+        val now = System.currentTimeMillis()
+        repoScope.launch {
+            try {
+                val spans = road.associate { wheel ->
+                    val rows = sensorDao.readingsBetween(wheel.id, now - SlowLeak.LOOKBACK_MS, now - SlowLeak.MIN_AGE_MS, SlowLeak.REFERENCE_READINGS)
+                    val then = SlowLeak.reference(rows.map { PressureTemperature.atReference(it.pressureKpa, it.temperatureCelsius) })
+                    wheel.id to SlowLeak.Span(then, PressureTemperature.atReference(wheel.pressureKpa, wheel.temperatureCelsius))
+                }
+                val found = SlowLeak.find(spans)
+                synchronized(wheelsLock) {
+                    slowLeaks.keys.retainAll(found)
+                    found.forEach { id -> slowLeaks.getOrPut(id) { spans.getValue(id).nowKpa } }
+                }
+                val known = spans.count { it.value.thenKpa.isFinite() }
+                debugLog.info("Repository", "Slow-leak check: $known wheels with history, leaking: ${found.ifEmpty { setOf("none") }.joinToString()}")
+            } catch (e: Exception) {
+                debugLog.warn("Repository", "Slow-leak check failed: ${e.message}")
+            }
+        }
+    }
 
     /** [sensor] with [WheelCrossCheck] applied against the current wheels. Caller holds [wheelsLock]. */
     private fun crossCheckLocked(sensor: TireSensor, previous: TireSensor?, streaming: Boolean, now: Long): TireSensor {
@@ -650,17 +803,21 @@ class TpmsRepository @Inject constructor(
         try {
             synchronized(wheelsLock) {
                 if (activeSession !== session || !hasLiveSession(session)) return
-                val streaming = session.protocol.streamsContinuously
-                val raised = _wheels.value.values.mapNotNull { wheel ->
-                    val checked = crossCheckLocked(wheel, wheel, streaming, now)
-                    checked.takeIf { it.alertType != wheel.alertType && it.isFault }
+                val streaming = streamingNow(session)
+                val before = _wheels.value.values.associateBy { it.id }
+                // Also a changed "hot since" with no alert yet: it has to be remembered.
+                val changed = before.values.mapNotNull { wheel ->
+                    crossCheckLocked(wheel, wheel, streaming, now).takeIf { it != wheel }
                 }
-                if (raised.isEmpty()) return
-                _seenSensors.update { seen -> seen + raised.associateBy { it.id } }
+                if (changed.isEmpty()) return
+                _seenSensors.update { seen -> seen + changed.associateBy { it.id } }
                 recomputeWheelsLocked()
                 refreshConnectionStateLocked(now)
                 requestSnapshotWriteLocked()
-                debugLog.warn("Repository", "Cross-check: ${raised.joinToString { "${it.id} ${it.alertType}" }}")
+                val raised = changed.filter { it.alertType != before[it.id]?.alertType || it.alertLevel != before[it.id]?.alertLevel }
+                if (raised.isNotEmpty()) {
+                    debugLog.warn("Repository", "Cross-check: ${raised.joinToString { "${it.id} ${it.alertType} ${it.alertLevel}" }}")
+                }
             }
         } catch (e: Exception) {
             debugLog.warn("Repository", "crossCheckWheels failed: ${e.message}")
@@ -719,6 +876,8 @@ class TpmsRepository @Inject constructor(
             val kept = WheelAssignment.retainSeen(_seenSensors.value, wheels, mapping, pruneAt)
             if (kept.size != _seenSensors.value.size) _seenSensors.value = kept
             alertTracker.retain(kept.keys)
+            heardAt.keys.retainAll(kept.keys)
+            slowLeaks.keys.retainAll(kept.keys)
         }
         _wheels.value = wheels
         return before
@@ -833,6 +992,12 @@ class TpmsRepository @Inject constructor(
         private const val RECEIVE_TICK_MS = 1_000L
         /** How often the wheels are cross-checked for silent / frozen sensors. */
         private const val CROSS_CHECK_INTERVAL_MS = 5_000L
+        private const val HEARD_TIMES_KEPT = 9
+        private const val ARRIVAL_GAPS_KEPT = 40
+        private const val MIN_ARRIVAL_GAPS = 8
+        /** A repeating AA55 receiver sends each slot every ~2 s; longer median gaps mean it stopped repeating. */
+        private const val REPEATING_GAP_MS = 5_000L
+        private const val FRAME_STATS_INTERVAL_MS = 60_000L
         /** Sensor history kept in the database; older readings are deleted. */
         private const val HISTORY_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         private const val HISTORY_PRUNE_INTERVAL_MS = 60L * 60 * 1000

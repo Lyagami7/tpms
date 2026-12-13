@@ -43,6 +43,7 @@ fun ServiceMenuScreen(
     val minLiveWheelPressure by viewModel.minLiveWheelPressure.collectAsState()
     val diagnosticLogEnabled by viewModel.diagnosticLogEnabled.collectAsState()
     val debugToolsEnabled by viewModel.debugToolsEnabled.collectAsState()
+    val aa55AckFrames by viewModel.aa55AckFrames.collectAsState()
     val silentStartup by viewModel.silentStartup.collectAsState()
     val message by viewModel.message.collectAsState()
     var importJson by rememberSaveable { mutableStateOf("") }
@@ -130,6 +131,13 @@ fun ServiceMenuScreen(
                     onClick = onOpenDebug
                 )
             }
+            SettingsGroupDivider()
+            SettingsSwitchRow(
+                label = stringResource(R.string.service_aa55_ack_title),
+                description = stringResource(R.string.service_aa55_ack_summary),
+                checked = aa55AckFrames,
+                onCheckedChange = viewModel::setAa55AckFrames
+            )
             SettingsGroupDivider()
             SettingsSwitchRow(
                 label = stringResource(R.string.settings_silent_startup),

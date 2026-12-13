@@ -135,6 +135,10 @@ class SettingsStore @Inject constructor(
     private val _debugToolsEnabled = MutableStateFlow(false)
     val debugToolsEnabled = _debugToolsEnabled.asStateFlow()
 
+    /** Experiment: acknowledge AA55 tyre frames ([com.tpms.app.data.usb.DongleSession.ackFrames]); applies from the next session. */
+    private val _aa55AckFrames = MutableStateFlow(false)
+    val aa55AckFrames = _aa55AckFrames.asStateFlow()
+
     init {
         scope.launch {
             context.settingsDataStore.data.collect { prefs ->
@@ -195,6 +199,7 @@ class SettingsStore @Inject constructor(
                 _widgetThemeMode.value = WidgetThemeMode.fromName(prefs[KEY_WIDGET_THEME_MODE])
                 _diagnosticLogEnabled.value = prefs[KEY_DIAGNOSTIC_LOG] ?: false
                 _debugToolsEnabled.value = prefs[KEY_DEBUG_TOOLS] ?: false
+                _aa55AckFrames.value = prefs[KEY_AA55_ACK_FRAMES] ?: false
             }
         }
     }
@@ -345,6 +350,10 @@ class SettingsStore @Inject constructor(
         context.settingsDataStore.edit { it[KEY_DEBUG_TOOLS] = enabled }
     }
 
+    suspend fun setAa55AckFrames(enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_AA55_ACK_FRAMES] = enabled }
+    }
+
     suspend fun applyImported(imported: ImportedSettings) {
         context.settingsDataStore.edit { prefs ->
             prefs[KEY_PRESSURE_UNIT] = imported.pressureUnit.name
@@ -412,6 +421,7 @@ class SettingsStore @Inject constructor(
         private val KEY_WIDGET_THEME_MODE = stringPreferencesKey("widget_theme_mode")
         private val KEY_DIAGNOSTIC_LOG = booleanPreferencesKey("diagnostic_log_enabled")
         private val KEY_DEBUG_TOOLS = booleanPreferencesKey("debug_tools_enabled")
+        private val KEY_AA55_ACK_FRAMES = booleanPreferencesKey("aa55_ack_frames")
 
         private fun wheelMappingKey(slot: String) = stringPreferencesKey("wheel_map_$slot")
     }

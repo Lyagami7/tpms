@@ -61,7 +61,7 @@ object AlertEvaluator {
         val temp = if (spare) null else tempAlert(sensor.temperatureCelsius, thresholds, memory)
         val reference = PressureTemperature.atReference(sensor.pressureKpa, sensor.temperatureCelsius)
         val samples = if (spare) emptyList() else recordSample(memory.pressureSamples, reference, now)
-        val drop = if (spare) null else recentDrop(samples, reference, now)
+        val drop = if (spare) null else recentDrop(samples, sensor.pressureKpa, sensor.temperatureCelsius, now)
         val dropping = drop != null && drop >= DROP_KPA
         val leakHeld = leakSinceMs != null && now - leakSinceMs >= LEAK_HOLD_MS
         val leakConfirmed = leakHeld && !spare && (dropping || sensor.pressureKpa < thresholds.lowPressureKpa)
@@ -92,7 +92,7 @@ object AlertEvaluator {
     fun lostLevel(memory: AlertMemory, now: Long): AlertLevel {
         if (memory.pressureAlert == AlertType.LOW_PRESSURE) return AlertLevel.FAULT
         val last = memory.pressureSamples.lastOrNull() ?: return AlertLevel.ATTENTION
-        val fall = recentDrop(memory.pressureSamples, last.kpa, now) ?: 0f
+        val fall = recentDrop(memory.pressureSamples, last.kpa, PressureTemperature.REFERENCE_C, now) ?: 0f
         return if (fall >= LOST_FALL_KPA) AlertLevel.FAULT else AlertLevel.ATTENTION
     }
 
@@ -139,11 +139,15 @@ object AlertEvaluator {
         return if (newest == null || now - newest.atMs >= SAMPLE_EVERY_MS) kept + PressureSample(now, kpa) else kept
     }
 
-    /** Fall of [kpa] against the highest sample of the window; null when it did not fall. */
-    private fun recentDrop(samples: List<PressureSample>, kpa: Float, now: Long): Float? {
+    /**
+     * Fall of [kpa] (measured at [celsius]) against the highest sample of the window brought to
+     * [celsius]; null when it did not fall.
+     */
+    private fun recentDrop(samples: List<PressureSample>, kpa: Float, celsius: Float, now: Long): Float? {
         if (!kpa.isFinite()) return null
         val highest = samples.filter { now - it.atMs <= DROP_WINDOW_MS }.maxOfOrNull { it.kpa } ?: return null
-        return (highest - kpa).takeIf { it > 0f }
+        val highestNow = PressureTemperature.atTemperature(highest, PressureTemperature.REFERENCE_C, celsius)
+        return (highestNow - kpa).takeIf { it > 0f }
     }
 
     private data class BatteryLatch(val latched: Boolean, val okSinceMs: Long? = null)

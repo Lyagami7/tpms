@@ -14,7 +14,9 @@ data class DecodeSettings(
 
 data class DecodeResult(
     val sensors: List<TireSensor>,
-    val auxFrames: List<Aa55AuxFrame> = emptyList()
+    val auxFrames: List<Aa55AuxFrame> = emptyList(),
+    /** Tyre state frames parsed from the chunk (before validation and confirmation), for acknowledgements. */
+    val tireFrames: Int = 0
 ) {
     companion object {
         val EMPTY = DecodeResult(emptyList())
@@ -50,10 +52,18 @@ class FrameDecoder(
         val sensors = parsed
             .mapNotNull { SensorValidator.sanitize(it, settings.minLiveWheelPressureKpa) }
             .mapNotNull { confirmation.offer(it) }
-        return DecodeResult(sensors, aux)
+        return DecodeResult(sensors, aux, parsed.size)
+    }
+
+    /** The AA55 acknowledgement (`55 AA 06 00 00 F9`), null for HID. */
+    fun ackFrame(): ByteArray? = when (protocol) {
+        DongleProtocol.HID_GENERIC -> null
+        DongleProtocol.SERIAL_AA55, DongleProtocol.DEELIFE -> aa55.buildFrame(ACK_COMMAND, 0x00)
     }
 
     companion object {
+        private const val ACK_COMMAND = 0x00
+
         /** HID forwards each transmission once: see [ReadingConfirmationFilter.forHid]. */
         fun defaultConfirmation(protocol: DongleProtocol): ReadingConfirmationFilter = when (protocol) {
             DongleProtocol.HID_GENERIC -> ReadingConfirmationFilter.forHid()

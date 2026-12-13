@@ -113,6 +113,7 @@ class SettingsViewModel @Inject constructor(
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
     val diagnosticLogEnabled: StateFlow<Boolean> = settingsStore.diagnosticLogEnabled
     val debugToolsEnabled: StateFlow<Boolean> = settingsStore.debugToolsEnabled
+    val aa55AckFrames: StateFlow<Boolean> = settingsStore.aa55AckFrames
     val preferredUsbVidPid: StateFlow<String?> = settingsStore.preferredUsbVidPid
 
     /** The service menu is unlocked (stored as [SettingsUiMode.ADVANCED]). */
@@ -463,6 +464,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setDebugToolsEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setDebugToolsEnabled(enabled) }
+    }
+
+    fun setAa55AckFrames(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setAa55AckFrames(enabled) }
     }
 
     fun exportSettingsJson(): String = SettingsExporter.export(

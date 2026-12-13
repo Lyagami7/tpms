@@ -16,7 +16,12 @@ class DongleSession(
     private val link: UsbLink,
     val decoder: FrameDecoder,
     private val debugLog: UsbDebugLog,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Experiment (service menu): acknowledge every AA55 tyre frame, so the receiver may stop
+     * repeating its cache; such a session is not closed for a quiet spell.
+     */
+    val ackFrames: Boolean = false
 ) {
     val protocol: DongleProtocol get() = decoder.protocol
     val deviceName: String get() = link.deviceName
@@ -56,6 +61,9 @@ class DongleSession(
         }
         reader.start()
     }
+
+    /** Writes [frame] to the dongle (an acknowledgement); false when it could not be sent. */
+    fun send(frame: ByteArray): Boolean = runCatching { link.write(frame) }.getOrDefault(false)
 
     /** Next chunk, or null on timeout or once the reader has stopped (check [isClosed]). */
     suspend fun receive(timeoutMs: Long): ByteArray? =
