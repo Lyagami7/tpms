@@ -34,6 +34,7 @@ import com.tpms.app.domain.MonitoringHealthPolicy
 import com.tpms.app.domain.PreviousRun
 import com.tpms.app.domain.RecoveryAction
 import com.tpms.app.domain.RecoveryDecision
+import com.tpms.app.domain.RecoveryState
 import com.tpms.app.domain.RepostGate
 import com.tpms.app.domain.SessionOutcome
 import com.tpms.app.domain.SessionRecoveryPolicy
@@ -93,8 +94,11 @@ class TpmsMonitorService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var intentionalStop = false
 
-    /** Set in onDestroy: alert callbacks still queued on the main looper must not post any more. */
-    private var destroyed = false
+    /**
+     * Set in onDestroy: alert callbacks still queued on the main looper must not post any more, and
+     * the session loop (IO) must not open or post anything after it.
+     */
+    @Volatile private var destroyed = false
     private var foregroundRefused = false
     private var lastHeartbeatAtMs = 0L
 
@@ -389,6 +393,12 @@ class TpmsMonitorService : Service() {
                 // Without permission: asked once per dongle appearance, NO_PERMISSION + notification.
                 runCatchingCancellable { usbPermissionRequester.onDongleScanned(dongle) }
                     .onFailure { debugLog.exception("Service", it, "permission policy") }
+                if (destroyed) {
+                    // onDestroy may have dismissed the permission notification while this scan
+                    // posted it: dismiss again, and open nothing more.
+                    runCatching { usbPermissionRequester.onMonitoringStopped() }
+                    return@launch
+                }
                 val session = if (dongle != null && repository.hasUsbPermission(dongle)) {
                     var abandoned: SessionOutcome? = null
                     repository.openSession(dongle, onReaderStuck = { abandoned = it }) ?: run {
@@ -411,9 +421,23 @@ class TpmsMonitorService : Service() {
                 searchIntervalMs = SEARCH_MIN_INTERVAL_MS
                 searchIntervalReset.set(false)
 
-                val reason = repository.consume(session) {
-                    keepCpuAwake()
-                    if (session.hasReceivedBytes) onBytes()
+                var consumed = false
+                val reason = try {
+                    repository.consume(session) {
+                        keepCpuAwake()
+                        if (session.hasReceivedBytes) onBytes()
+                    }.also { consumed = true }
+                } finally {
+                    // Cancelled or failed: the cleanup below is skipped, so close here (onDestroy closes
+                    // only the session it sees, and this one may have opened after that; closing twice is
+                    // harmless). Wheels are wiped only when the service is really stopping.
+                    if (!consumed) {
+                        repository.closeSession(
+                            session,
+                            if (destroyed) "service stopped" else "consumer ended",
+                            keepSensors = !destroyed
+                        )
+                    }
                 }
                 // The session is over: wakes from here on (during cleanup) may cut the pause.
                 val pauseSince = pauseBreaks.get()
@@ -426,14 +450,11 @@ class TpmsMonitorService : Service() {
                     readerStopped = stopped,
                     closedByWake = closedByWake
                 )
-                val lastRestartAtMs = heartbeatStore.lastProcessRestartMs()
-                val now = System.currentTimeMillis()
-                val decision = repository.decideRecovery(
-                    { SessionRecoveryPolicy.afterSession(outcome, it, lastRestartAtMs, now) },
-                    RecoveryDecision::state
-                )
+                val decision = applyRecoveryPolicy("reader stuck after: $reason") { state, lastRestartAtMs, now ->
+                    SessionRecoveryPolicy.afterSession(outcome, state, lastRestartAtMs, now)
+                }
                 when (val action = decision.action) {
-                    RecoveryAction.RestartProcess -> restartProcess("reader stuck after: $reason")
+                    RecoveryAction.RestartProcess -> Unit
                     is RecoveryAction.Reopen -> awaitWake(action.delayMs, pauseBreaks, pauseSince)
                     null -> awaitWake(SessionRecoveryPolicy.REOPEN_DELAY_MS, pauseBreaks, pauseSince)
                 }
@@ -442,14 +463,8 @@ class TpmsMonitorService : Service() {
     }
 
     private suspend fun onOpenFailed() {
-        val lastRestartAtMs = heartbeatStore.lastProcessRestartMs()
-        val now = System.currentTimeMillis()
-        val decision = repository.decideRecovery(
-            { SessionRecoveryPolicy.afterOpenFailed(it, lastRestartAtMs, now) },
-            RecoveryDecision::state
-        )
-        if (decision.action == RecoveryAction.RestartProcess) {
-            restartProcess("open failed while a reader is stuck")
+        applyRecoveryPolicy("open failed while a reader is stuck") { state, lastRestartAtMs, now ->
+            SessionRecoveryPolicy.afterOpenFailed(state, lastRestartAtMs, now)
         }
     }
 
@@ -461,15 +476,28 @@ class TpmsMonitorService : Service() {
      * search wait (1–5 s) instead of [SessionRecoveryPolicy.REOPEN_DELAY_MS].
      */
     private suspend fun onOpenAbandonedStuck(outcome: SessionOutcome) {
-        val lastRestartAtMs = heartbeatStore.lastProcessRestartMs()
-        val now = System.currentTimeMillis()
-        val decision = repository.decideRecovery(
-            { SessionRecoveryPolicy.afterSession(outcome, it, lastRestartAtMs, now) },
-            RecoveryDecision::state
-        )
-        if (decision.action == RecoveryAction.RestartProcess) {
-            restartProcess("reader stuck after a failed open")
+        applyRecoveryPolicy("reader stuck after a failed open") { state, lastRestartAtMs, now ->
+            SessionRecoveryPolicy.afterSession(outcome, state, lastRestartAtMs, now)
         }
+    }
+
+    /**
+     * Applies [decide] (given the last process restart time and now) to the recovery state and
+     * restarts the process for [restartReason] when the decision says so. An unreadable restart
+     * time counts as a restart just now: no restart is allowed, a stuck reader shows USB_STUCK
+     * (as when [restartProcess] cannot save the time), so kills cannot loop.
+     */
+    private suspend fun applyRecoveryPolicy(
+        restartReason: String,
+        decide: (RecoveryState, Long?, Long) -> RecoveryDecision
+    ): RecoveryDecision {
+        val now = System.currentTimeMillis()
+        val lastRestartAtMs = runCatchingCancellable { heartbeatStore.lastProcessRestartMs() }
+            .onFailure { debugLog.warn("Service", "Restart time unreadable: ${it.message}") }
+            .getOrElse { now }
+        val decision = repository.decideRecovery({ decide(it, lastRestartAtMs, now) }, RecoveryDecision::state)
+        if (decision.action == RecoveryAction.RestartProcess) restartProcess(restartReason)
+        return decision
     }
 
     private fun onBytes() {
@@ -544,9 +572,9 @@ class TpmsMonitorService : Service() {
     /** The in-memory diagnostics died with the old process; carry over why it was restarted. */
     private fun reportPreviousRestart() {
         serviceScope.launch {
-            val atMs = heartbeatStore.lastProcessRestartMs() ?: return@launch
+            val atMs = runCatchingCancellable { heartbeatStore.lastProcessRestartMs() }.getOrNull() ?: return@launch
             if (System.currentTimeMillis() - atMs > RESTART_REPORT_WINDOW_MS) return@launch
-            val reason = heartbeatStore.lastProcessRestartReason() ?: "unknown"
+            val reason = runCatchingCancellable { heartbeatStore.lastProcessRestartReason() }.getOrNull() ?: "unknown"
             debugLog.warn("Service", "Process was restarted ${(System.currentTimeMillis() - atMs) / 1000}s ago: $reason")
             serviceHealth.recordError("process restart: $reason")
         }

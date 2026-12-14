@@ -48,22 +48,37 @@ class DongleSession(
 
     private val chunks = Channel<ByteArray>(capacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    @Volatile
+    /** The reader's queued request; set and cleared by the reader, cancelled by [close]. Under [requestLock]. */
     private var request: UsbRequest? = null
+    private val requestLock = Any()
+
+    /**
+     * Serialises [close] with [start] and [send], so no write runs on a connection being closed.
+     * The reader thread never takes it, so [close] may hold it while it waits for the reader.
+     */
     private val closeLock = Any()
     private var closeResult: Boolean? = null
     private val reader = Thread({ readLoop() }, "tpms-usb-reader").apply { isDaemon = true }
 
+    /** Sends the handshake and starts the reader; does nothing once the session is closed. */
     fun start() {
-        decoder.handshakeFrames().forEach { frame ->
-            val ok = link.write(frame)
-            debugLog.raw(TAG, "TX ${if (ok) "OK" else "FAIL"} ${frame.size}b: ${frame.toHexPreview()}")
+        synchronized(closeLock) {
+            if (isClosed) return
+            decoder.handshakeFrames().forEach { frame ->
+                val ok = link.write(frame)
+                debugLog.raw(TAG, "TX ${if (ok) "OK" else "FAIL"} ${frame.size}b: ${frame.toHexPreview()}")
+            }
+            reader.start()
         }
-        reader.start()
     }
 
-    /** Writes [frame] to the dongle (an acknowledgement); false when it could not be sent. */
-    fun send(frame: ByteArray): Boolean = runCatching { link.write(frame) }.getOrDefault(false)
+    /** Writes [frame] to the dongle (an acknowledgement); false when it could not be sent or the session is closed. */
+    fun send(frame: ByteArray): Boolean {
+        synchronized(closeLock) {
+            if (isClosed) return false
+            return runCatching { link.write(frame) }.getOrDefault(false)
+        }
+    }
 
     /** Next chunk, or null on timeout or once the reader has stopped (check [isClosed]). */
     suspend fun receive(timeoutMs: Long): ByteArray? =
@@ -83,7 +98,7 @@ class DongleSession(
 
     private fun stop(reason: String): Boolean {
         markClosed(reason)
-        runCatching { request?.cancel() }
+        synchronized(requestLock) { runCatching { request?.cancel() } }
         if (awaitReader()) {
             link.releaseInterfaces()
             link.close()
@@ -121,7 +136,7 @@ class DongleSession(
                 markClosed("request init failed")
                 return
             }
-            request = usbRequest
+            synchronized(requestLock) { request = usbRequest }
             val buffer = ByteBuffer.allocateDirect(endpoint.maxPacketSize.coerceAtLeast(64))
             while (!isClosed) {
                 buffer.clear()
@@ -151,8 +166,10 @@ class DongleSession(
         } catch (t: Throwable) {
             markClosed("read error: ${t.message}")
         } finally {
-            request = null
-            runCatching { usbRequest.close() }
+            synchronized(requestLock) {
+                request = null
+                runCatching { usbRequest.close() }
+            }
             chunks.close()
         }
     }

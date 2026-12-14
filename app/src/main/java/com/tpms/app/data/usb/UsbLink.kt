@@ -21,7 +21,7 @@ class UsbLink(
         val ep = outEndpoint ?: return false
         return try {
             connection.bulkTransfer(ep, data, data.size, timeoutMs) == data.size
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             false
         }
     }
@@ -31,7 +31,7 @@ class UsbLink(
         interfaces.forEach { iface ->
             try {
                 connection.releaseInterface(iface)
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
         }
     }
 
@@ -39,7 +39,7 @@ class UsbLink(
     fun close() {
         try {
             connection.close()
-        } catch (_: Throwable) {}
+        } catch (_: Exception) {}
     }
 
     companion object {

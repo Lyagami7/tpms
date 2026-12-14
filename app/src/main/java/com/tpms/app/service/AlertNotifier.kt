@@ -51,7 +51,12 @@ class AlertNotifier @Inject constructor(
         rowOf: (AlertPresentation.Entry) -> AlertOverlayController.Row,
         faultUnacknowledged: Boolean
     ) {
-        if (!NotificationHelper.canPostAlerts(context)) return
+        if (!NotificationHelper.canPostAlerts(context)) {
+            // Blocked notifications are gone from the shade: once allowed again, everything is posted anew.
+            posted.clear()
+            postedAtMs.clear()
+            return
+        }
         val keys = entries.mapTo(HashSet()) { it.key }
         (posted.keys - keys).forEach { cancel(it) }
         val now = SystemClock.elapsedRealtime()

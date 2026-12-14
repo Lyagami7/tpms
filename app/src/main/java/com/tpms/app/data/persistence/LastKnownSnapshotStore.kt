@@ -2,8 +2,10 @@ package com.tpms.app.data.persistence
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -19,7 +21,11 @@ import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.lastKnownDataStore: DataStore<Preferences> by preferencesDataStore(name = "tpms_last_known")
+// A corrupt (e.g. truncated) file is replaced by an empty one instead of failing every start.
+private val Context.lastKnownDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "tpms_last_known",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 @Singleton
 class LastKnownSnapshotStore @Inject constructor(

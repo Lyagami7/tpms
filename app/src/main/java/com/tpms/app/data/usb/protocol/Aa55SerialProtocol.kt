@@ -92,32 +92,52 @@ class Aa55SerialProtocol {
     }
 
     /**
-     * Finds the next frame with a valid checksum. A candidate that fails the checksum is skipped
+     * Finds the next frame with a valid checksum and drops the bytes before it (and the frame);
+     * bytes not scanned yet stay for the next call. A candidate that fails the checksum is skipped
      * one byte at a time: after lost bytes, a broken header can cover the start of an intact frame.
+     * An incomplete candidate waits for more bytes unless a complete frame already follows it (it
+     * was a stray header). Every step moves forward, and the buffer is bounded by [MAX_BUFFER_SIZE].
      */
     private fun extractFrame(): ByteArray? {
-        var guard = 0
-        while (buffer.size >= 3 && guard++ < MAX_SCAN_BYTES) {
-            if (buffer[0] != HEADER_0.toByte() || buffer[1] != HEADER_1.toByte()) {
-                buffer.removeAt(0)
-                continue
+        var start = 0
+        try {
+            while (buffer.size - start >= 3) {
+                val length = declaredLength(start)
+                when {
+                    length == null -> start++
+                    buffer.size - start < length ->
+                        start = (start + 1 until buffer.size).firstOrNull { validFrameAt(it) != null } ?: return null
+                    else -> {
+                        val frame = validFrameAt(start)
+                        if (frame == null) {
+                            start++
+                        } else {
+                            start += frame.size
+                            return frame
+                        }
+                    }
+                }
             }
-            val length = buffer[2].toInt() and 0xFF
-            if (length < 4 || length > MAX_FRAME_SIZE) {
-                buffer.removeAt(0)
-                continue
-            }
-            if (buffer.size < length) return null
-            val frame = ByteArray(length) { buffer[it] }
-            if (!isValidChecksum(frame)) {
-                buffer.removeAt(0)
-                continue
-            }
-            buffer.subList(0, length).clear()
-            return frame
+            return null
+        } finally {
+            if (start > 0) buffer.subList(0, start).clear()
         }
-        if (guard >= MAX_SCAN_BYTES) buffer.clear()
-        return null
+    }
+
+    /** The length declared by a frame header at [index], or null if no plausible header starts there. */
+    private fun declaredLength(index: Int): Int? {
+        if (buffer.size - index < 3) return null
+        if (buffer[index] != HEADER_0.toByte() || buffer[index + 1] != HEADER_1.toByte()) return null
+        val length = buffer[index + 2].toInt() and 0xFF
+        return length.takeIf { it in 4..MAX_FRAME_SIZE }
+    }
+
+    /** The complete frame with a valid checksum at [index], or null. */
+    private fun validFrameAt(index: Int): ByteArray? {
+        val length = declaredLength(index) ?: return null
+        if (buffer.size - index < length) return null
+        val frame = ByteArray(length) { buffer[index + it] }
+        return frame.takeIf { isValidChecksum(it) }
     }
 
     private fun isValidChecksum(frame: ByteArray): Boolean {
@@ -189,7 +209,6 @@ class Aa55SerialProtocol {
         private const val MAX_FRAME_SIZE = 64
         private const val MAX_BUFFER_SIZE = 512
         private const val MAX_FRAMES_PER_CHUNK = 16
-        private const val MAX_SCAN_BYTES = 256
 
         private val TIRE_CODES = mapOf(
             0x00 to "FL",

@@ -49,6 +49,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -267,9 +269,7 @@ class TpmsRepository @Inject constructor(
 
     fun findDongle(): UsbDevice? = usbConnection.findDongle(dongleDetector)
 
-    fun isUsbConnected(): Boolean = activeSession?.isClosed == false
-
-    fun isReconnecting(): Boolean = isReconnecting
+    private fun isUsbConnected(): Boolean = activeSession?.isClosed == false
 
     fun disconnectedSinceMs(): Long? = disconnectedSinceMs
 
@@ -387,8 +387,8 @@ class TpmsRepository @Inject constructor(
         val protocol = activeProtocol()?.displayName ?: "no protocol"
         val dongle = activeSession?.vidPid ?: "no dongle"
         fun age(seconds: Long): String = if (coarse) CoarseAge.format(seconds) else "${seconds}s"
-        val frameAge = lastFrameAgeSeconds()?.let { "${age(it)} ago" } ?: "never"
-        val validAge = lastValidFrameAgeSeconds()?.let { "${age(it)} ago" } ?: "never"
+        val frameAge = ageSeconds(lastFrameAtMs)?.let { "${age(it)} ago" } ?: "never"
+        val validAge = ageSeconds(lastValidFrameAtMs)?.let { "${age(it)} ago" } ?: "never"
         val stateLabel = when (_state.value) {
             is TpmsState.Disconnected -> if (isReconnecting) "reconnecting" else "disconnected"
             is TpmsState.Connecting -> "connecting"
@@ -397,7 +397,7 @@ class TpmsRepository @Inject constructor(
         }
         val protocolWarn = if (isProtocolUnhealthy()) " protocol_warn" else ""
         val health = serviceHealth.healthLine(
-            frameAgeSec = lastValidFrameAgeSeconds(),
+            frameAgeSec = ageSeconds(lastValidFrameAtMs),
             isReconnecting = isReconnecting,
             protocolUnhealthy = isProtocolUnhealthy(),
             coarse = coarse
@@ -456,25 +456,13 @@ class TpmsRepository @Inject constructor(
         }
     }
 
-    fun lastFrameAtMs(): Long = lastFrameAtMs
-
-    fun lastValidFrameAtMs(): Long = lastValidFrameAtMs
-
-    fun dongleOpenedAtMs(): Long = dongleOpenedAtMs
-
-    fun lastFrameAgeSeconds(): Long? {
-        if (lastFrameAtMs <= 0L) return null
-        return (System.currentTimeMillis() - lastFrameAtMs) / 1000
-    }
-
-    fun lastValidFrameAgeSeconds(): Long? {
-        if (lastValidFrameAtMs <= 0L) return null
-        return (System.currentTimeMillis() - lastValidFrameAtMs) / 1000
-    }
+    /** Seconds since [atMs]; null when it is not set (0). */
+    private fun ageSeconds(atMs: Long): Long? =
+        if (atMs <= 0L) null else (System.currentTimeMillis() - atMs) / 1000
 
     fun hasUsbPermission(device: UsbDevice): Boolean = usbConnection.hasPermission(device)
 
-    fun activeProtocol(): DongleProtocol? = activeSession?.protocol
+    private fun activeProtocol(): DongleProtocol? = activeSession?.protocol
 
     fun activeSession(): DongleSession? = activeSession
 
@@ -507,12 +495,15 @@ class TpmsRepository @Inject constructor(
             created.start()
             // Under the lock so a concurrent snapshot restore cannot overwrite Connecting with Disconnected
             // or the live protocol with the snapshot's.
+            // Skipped when the session was already closed meanwhile (service stopped during the open).
             synchronized(wheelsLock) {
-                lastSessionProtocol = protocol
-                isReconnecting = false
-                spikeGuard.reset()
-                receptionStats.startSession(created.openedAtMs)
-                updateState(TpmsState.Connecting(attempt = 0))
+                if (activeSession === created) {
+                    lastSessionProtocol = protocol
+                    isReconnecting = false
+                    spikeGuard.reset()
+                    receptionStats.startSession(created.openedAtMs)
+                    updateState(TpmsState.Connecting(attempt = 0))
+                }
             }
             if (ack) debugLog.info("Repository", "AA55 frame acknowledgements on (experiment)")
             debugLog.info("Repository", "Session opened: ${opened.deviceName} (${opened.vidPid}) as ${protocol.displayName}")
@@ -551,12 +542,15 @@ class TpmsRepository @Inject constructor(
 
     /**
      * Single consumer of [session]: decodes its chunks into sensor updates until the session dies.
-     * Returns why it ended (reader stopped, silence, stale frames or device gone).
+     * Returns why it ended (reader stopped, silence, stale frames or device gone). Throws
+     * [CancellationException] once its coroutine is cancelled, also while chunks keep arriving.
      */
     suspend fun consume(session: DongleSession, onIteration: () -> Unit = {}): String {
         var presenceCheckedAtMs = 0L
         var crossCheckedAtMs = 0L
         while (true) {
+            // Receiving a buffered chunk does not suspend, so it would not notice a cancellation.
+            currentCoroutineContext().ensureActive()
             val chunk = session.receive(RECEIVE_TICK_MS)
             serviceHealth.recordPollStart()
             try {
@@ -599,38 +593,54 @@ class TpmsRepository @Inject constructor(
 
     /**
      * Closes [session]; with [keepSensors] the last readings stay visible while reconnecting.
-     * Returns false if its reader thread could not be stopped.
+     * Returns false if its reader thread could not be stopped. Safe to call twice and from two
+     * threads: only the active session moves the state to reconnecting; without [keepSensors]
+     * (monitoring stopped) the wheels are cleared unless another session is active.
      */
     fun closeSession(session: DongleSession, reason: String, keepSensors: Boolean = true): Boolean {
         debugLog.info("Repository", "Closing session ${session.deviceName}: $reason")
         val stopped = session.close(reason)
-        if (activeSession === session) {
-            activeSession = null
-            dongleOpenedAtMs = 0L
-            lastFrameAtMs = 0L
-            lastValidFrameAtMs = 0L
-        }
-        if (keepSensors) {
-            isReconnecting = true
-            updateState(TpmsState.Connecting(attempt = 0))
-            serviceHealth.recordReconnect()
-        } else {
-            synchronized(wheelsLock) {
-                alertTracker.clear()
-                // Per-sensor memory goes with the sensors it describes.
-                receptionStats.forgetSensors()
-                historyThrottle.retain(emptySet())
-                slowLeaks.clear()
-                _seenSensors.value = emptyMap()
-                _aa55EmptySlots.value = emptySet()
-                _wheels.value = emptyMap()
-                restoredFromSnapshot = false
-                lastLiveDataAtMs = 0L
-                isReconnecting = false
-                updateState(TpmsState.Disconnected)
+        val reconnecting = synchronized(wheelsLock) {
+            val wasActive = activeSession === session
+            if (wasActive) {
+                activeSession = null
+                dongleOpenedAtMs = 0L
+                lastFrameAtMs = 0L
+                lastValidFrameAtMs = 0L
+            }
+            when {
+                keepSensors -> {
+                    if (wasActive) {
+                        isReconnecting = true
+                        updateState(TpmsState.Connecting(attempt = 0))
+                    }
+                    wasActive
+                }
+                activeSession != null -> false
+                else -> {
+                    clearSensorsLocked()
+                    false
+                }
             }
         }
+        if (reconnecting) serviceHealth.recordReconnect()
         return stopped
+    }
+
+    /** Monitoring stopped: forgets every sensor and its memory, publishes Disconnected. Caller holds [wheelsLock]. */
+    private fun clearSensorsLocked() {
+        alertTracker.clear()
+        // Per-sensor memory goes with the sensors it describes.
+        receptionStats.forgetSensors()
+        historyThrottle.retain(emptySet())
+        slowLeaks.clear()
+        _seenSensors.value = emptyMap()
+        _aa55EmptySlots.value = emptySet()
+        _wheels.value = emptyMap()
+        restoredFromSnapshot = false
+        lastLiveDataAtMs = 0L
+        isReconnecting = false
+        updateState(TpmsState.Disconnected)
     }
 
     /** Called from the session loop, the reader path and the restore: [stateLock] keeps the state and its disconnect time in step. */
@@ -647,7 +657,9 @@ class TpmsRepository @Inject constructor(
 
     private suspend fun handleChunk(session: DongleSession, raw: ByteArray) {
         val timestamp = System.currentTimeMillis()
-        lastFrameAtMs = timestamp
+        // A session closed meanwhile no longer owns the connection's frame times.
+        val active = activeSession === session
+        if (active) lastFrameAtMs = timestamp
         debugLog.raw(RAW_TAG, "${session.protocol.displayName} ${raw.toHexPreview()}")
         val result = session.decoder.decode(
             raw,
@@ -660,16 +672,16 @@ class TpmsRepository @Inject constructor(
         result.auxFrames.forEach { logAuxFrame(it) }
         result.auxFrames.filterIsInstance<Aa55AuxFrame.SensorId>()
             .takeIf { it.isNotEmpty() }
-            ?.let { applyAa55SlotIds(it) }
+            ?.let { applyAa55SlotIds(session, it) }
         if (result.sensors.isNotEmpty()) {
             // Intentional: any valid frame keeps the connection fresh, on a wheel or not (connection health, ticket 10).
-            lastValidFrameAtMs = timestamp
+            if (active) lastValidFrameAtMs = timestamp
             debugLog.frame(
                 "Repository",
                 result.sensors.distinctBy { it.id }.joinToString { sensorSummary(it) }
             )
         }
-        result.sensors.forEach { applySensorUpdate(it) }
+        result.sensors.forEach { applySensorUpdate(session, it) }
     }
 
     private fun logAuxFrame(frame: Aa55AuxFrame) {
@@ -681,9 +693,11 @@ class TpmsRepository @Inject constructor(
         }
     }
 
-    private suspend fun applySensorUpdate(reading: TireSensor) {
+    /** Places [reading] of [session]; a no-op once the session is no longer the active one (closed meanwhile). */
+    private suspend fun applySensorUpdate(session: DongleSession, reading: TireSensor) {
         try {
             val toWrite = synchronized(wheelsLock) {
+                if (activeSession !== session) return
                 placeReadingLocked(reading)?.takeIf { historyThrottle.shouldWrite(it) }
             } ?: return
             try {
@@ -865,10 +879,11 @@ class TpmsRepository @Inject constructor(
         }
     }
 
-    /** Records which AA55 receiver slots are empty (`09` answers) and re-places the wheels if that changed. */
-    private fun applyAa55SlotIds(frames: List<Aa55AuxFrame.SensorId>) {
+    /** Records which AA55 receiver slots are empty (`09` answers) of the active [session] and re-places the wheels if that changed. */
+    private fun applyAa55SlotIds(session: DongleSession, frames: List<Aa55AuxFrame.SensorId>) {
         try {
             synchronized(wheelsLock) {
+                if (activeSession !== session) return
                 val before = _aa55EmptySlots.value
                 _aa55EmptySlots.value = Aa55EmptySlots.apply(before, frames)
                 if (before != _aa55EmptySlots.value) {

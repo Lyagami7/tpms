@@ -1,10 +1,13 @@
 package com.tpms.app.data.settings
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -27,15 +30,22 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "tpms_settings")
+// A corrupt (e.g. truncated) file is replaced by defaults instead of failing every start.
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "tpms_settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 data class TeyesChecklist(
     val autoStart: Boolean = false,
@@ -51,6 +61,12 @@ class SettingsStore @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * True once the stored values were applied, or the first read failed (the defaults stand then
+     * while reading is retried). A corrupt file never gets here: the corruption handler replaces it.
+     */
+    private val loaded = MutableStateFlow(false)
 
     private val _pressureUnit = MutableStateFlow(PressureUnit.KPA)
     val pressureUnit = _pressureUnit.asStateFlow()
@@ -141,68 +157,80 @@ class SettingsStore @Inject constructor(
 
     init {
         scope.launch {
-            context.settingsDataStore.data.collect { prefs ->
-                _pressureUnit.value = prefs[KEY_PRESSURE_UNIT]?.let { name ->
-                    PressureUnit.entries.find { it.name == name }
-                } ?: PressureUnit.KPA
-
-                // Before the target existed only an absolute low limit was stored: derive the target from it.
-                val target = prefs[KEY_TARGET_PRESSURE] ?: PressureTarget.fromLegacyLow(prefs[KEY_LEGACY_LOW_PRESSURE])
-                _targetPressureKpa.value = target
-                _thresholds.value = PressureTarget.thresholds(
-                    targetKpa = target,
-                    highTempCelsius = SettingsLimits.highTempCelsius(prefs[KEY_HIGH_TEMP])
-                )
-
-                _dongleProtocolMode.value = prefs[KEY_DONGLE_PROTOCOL]?.let { name ->
-                    DongleProtocolMode.entries.find { it.name == name }
-                } ?: DongleProtocolMode.AUTO
-
-                _staleFrameTimeoutMs.value = SettingsLimits.staleFrameTimeoutMs(prefs[KEY_STALE_FRAME_TIMEOUT_MS])
-                _silenceTimeoutMs.value = SettingsLimits.silenceTimeoutMs(prefs[KEY_SILENCE_TIMEOUT_MS])
-
-                val showSpare = prefs[KEY_SHOW_SPARE_WHEEL] ?: false
-                _showSpareWheel.value = showSpare
-
-                // SP mapping included while the spare is hidden: it still takes the sensor off its default slot.
-                _wheelMapping.value = WheelLayout.allSlots(showSpareWheel = true).associateWith { slot ->
-                    prefs[wheelMappingKey(slot)] ?: ""
+            context.settingsDataStore.data
+                .retryWhen { cause, attempt ->
+                    // An unreadable file must not stop the collector for good: retry with a growing
+                    // pause (1 s doubling to 30 s) and apply the real values once readable.
+                    if (cause !is IOException) return@retryWhen false
+                    Log.w(TAG, "Settings unreadable, retrying: ${cause.message}")
+                    loaded.value = true
+                    delay((RETRY_MIN_MS shl attempt.coerceAtMost(5L).toInt()).coerceAtMost(RETRY_MAX_MS))
+                    true
                 }
+                .collect { prefs ->
+                    _pressureUnit.value = prefs[KEY_PRESSURE_UNIT]?.let { name ->
+                        PressureUnit.entries.find { it.name == name }
+                    } ?: PressureUnit.KPA
 
-                _pressureOffsets.value = PressureCalibration.decode(prefs[KEY_PRESSURE_OFFSETS])
+                    // Before the target existed only an absolute low limit was stored: derive the target from it.
+                    val target = prefs[KEY_TARGET_PRESSURE] ?: PressureTarget.fromLegacyLow(prefs[KEY_LEGACY_LOW_PRESSURE])
+                    _targetPressureKpa.value = target
+                    _thresholds.value = PressureTarget.thresholds(
+                        targetKpa = target,
+                        highTempCelsius = SettingsLimits.highTempCelsius(prefs[KEY_HIGH_TEMP])
+                    )
 
-                _minLiveWheelPressureKpa.value = SettingsLimits.minLiveWheelPressureKpa(prefs[KEY_MIN_LIVE_WHEEL_PRESSURE])
+                    _dongleProtocolMode.value = prefs[KEY_DONGLE_PROTOCOL]?.let { name ->
+                        DongleProtocolMode.entries.find { it.name == name }
+                    } ?: DongleProtocolMode.AUTO
 
-                _teyesChecklist.value = TeyesChecklist(
-                    autoStart = prefs[KEY_TEYES_AUTO_START] ?: false,
-                    batteryUnrestricted = prefs[KEY_TEYES_BATTERY] ?: false,
-                    lockInRecents = prefs[KEY_TEYES_LOCK] ?: false,
-                    bootCompleted = prefs[KEY_TEYES_BOOT] ?: false,
-                    autoRunAwake = prefs[KEY_TEYES_AUTO_RUN_AWAKE] ?: false,
-                    frontAppHome = prefs[KEY_TEYES_FRONTAPP_HOME] ?: false
-                )
-                _headUnitStepsDone.value = fytStepsDone(_teyesChecklist.value) +
-                    (prefs[KEY_HEAD_UNIT_STEPS_DONE] ?: emptySet())
+                    _staleFrameTimeoutMs.value = SettingsLimits.staleFrameTimeoutMs(prefs[KEY_STALE_FRAME_TIMEOUT_MS])
+                    _silenceTimeoutMs.value = SettingsLimits.silenceTimeoutMs(prefs[KEY_SILENCE_TIMEOUT_MS])
 
-                _settingsUiMode.value = SettingsUiMode.fromName(prefs[KEY_SETTINGS_UI_MODE])
-                _onboardingComplete.value = prefs[KEY_ONBOARDING_COMPLETE] ?: false
-                _silentStartup.value = prefs[KEY_SILENT_STARTUP] ?: false
-                _floatingOverlayEnabled.value = prefs[KEY_FLOATING_OVERLAY] ?: false
-                _floatingOverlayPosition.value = OverlayPosition.fromName(prefs[KEY_FLOATING_OVERLAY_POSITION])
-                _criticalAlertsFullscreen.value = prefs[KEY_CRITICAL_ALERTS_FULLSCREEN] ?: true
-                _alertReminderMs.value = reminderOrDefault(prefs[KEY_ALERT_REMINDER_MS])
-                _alertSoundRoute.value = AlertSoundRoute.fromName(prefs[KEY_ALERT_SOUND_ROUTE])
-                _preferredUsbVidPid.value = prefs[KEY_PREFERRED_USB_VID_PID]?.takeIf { it.isNotBlank() }
-                _widgetThemeMode.value = WidgetThemeMode.fromName(prefs[KEY_WIDGET_THEME_MODE])
-                _diagnosticLogEnabled.value = prefs[KEY_DIAGNOSTIC_LOG] ?: false
-                _debugToolsEnabled.value = prefs[KEY_DEBUG_TOOLS] ?: false
-                _aa55AckFrames.value = prefs[KEY_AA55_ACK_FRAMES] ?: false
-            }
+                    val showSpare = prefs[KEY_SHOW_SPARE_WHEEL] ?: false
+                    _showSpareWheel.value = showSpare
+
+                    // SP mapping included while the spare is hidden: it still takes the sensor off its default slot.
+                    _wheelMapping.value = WheelLayout.allSlots(showSpareWheel = true).associateWith { slot ->
+                        prefs[wheelMappingKey(slot)] ?: ""
+                    }
+
+                    _pressureOffsets.value = PressureCalibration.decode(prefs[KEY_PRESSURE_OFFSETS])
+
+                    _minLiveWheelPressureKpa.value = SettingsLimits.minLiveWheelPressureKpa(prefs[KEY_MIN_LIVE_WHEEL_PRESSURE])
+
+                    _teyesChecklist.value = TeyesChecklist(
+                        autoStart = prefs[KEY_TEYES_AUTO_START] ?: false,
+                        batteryUnrestricted = prefs[KEY_TEYES_BATTERY] ?: false,
+                        lockInRecents = prefs[KEY_TEYES_LOCK] ?: false,
+                        bootCompleted = prefs[KEY_TEYES_BOOT] ?: false,
+                        autoRunAwake = prefs[KEY_TEYES_AUTO_RUN_AWAKE] ?: false,
+                        frontAppHome = prefs[KEY_TEYES_FRONTAPP_HOME] ?: false
+                    )
+                    _headUnitStepsDone.value = fytStepsDone(_teyesChecklist.value) +
+                        (prefs[KEY_HEAD_UNIT_STEPS_DONE] ?: emptySet())
+
+                    _settingsUiMode.value = SettingsUiMode.fromName(prefs[KEY_SETTINGS_UI_MODE])
+                    _onboardingComplete.value = prefs[KEY_ONBOARDING_COMPLETE] ?: false
+                    _silentStartup.value = prefs[KEY_SILENT_STARTUP] ?: false
+                    _floatingOverlayEnabled.value = prefs[KEY_FLOATING_OVERLAY] ?: false
+                    _floatingOverlayPosition.value = OverlayPosition.fromName(prefs[KEY_FLOATING_OVERLAY_POSITION])
+                    _criticalAlertsFullscreen.value = prefs[KEY_CRITICAL_ALERTS_FULLSCREEN] ?: true
+                    _alertReminderMs.value = reminderOrDefault(prefs[KEY_ALERT_REMINDER_MS])
+                    _alertSoundRoute.value = AlertSoundRoute.fromName(prefs[KEY_ALERT_SOUND_ROUTE])
+                    _preferredUsbVidPid.value = prefs[KEY_PREFERRED_USB_VID_PID]?.takeIf { it.isNotBlank() }
+                    _widgetThemeMode.value = WidgetThemeMode.fromName(prefs[KEY_WIDGET_THEME_MODE])
+                    _diagnosticLogEnabled.value = prefs[KEY_DIAGNOSTIC_LOG] ?: false
+                    _debugToolsEnabled.value = prefs[KEY_DEBUG_TOOLS] ?: false
+                    _aa55AckFrames.value = prefs[KEY_AA55_ACK_FRAMES] ?: false
+                    loaded.value = true
+                }
         }
     }
 
+    /** Returns once the stored settings are applied (or, if the file is unreadable, with the defaults). */
     suspend fun awaitLoaded() {
-        context.settingsDataStore.data.first()
+        loaded.first { it }
     }
 
     suspend fun setPressureUnit(unit: PressureUnit) {
@@ -387,6 +415,10 @@ class SettingsStore @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "SettingsStore"
+        private const val RETRY_MIN_MS = 1_000L
+        private const val RETRY_MAX_MS = 30_000L
+
         private val KEY_SETTINGS_UI_MODE = stringPreferencesKey("settings_ui_mode")
 
         private val KEY_PRESSURE_UNIT = stringPreferencesKey("pressure_unit")

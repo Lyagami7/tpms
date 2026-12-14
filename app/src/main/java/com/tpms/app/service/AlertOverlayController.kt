@@ -90,7 +90,14 @@ class AlertOverlayController @Inject constructor(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         )
-        return replace(faultView, view, params).also { shown -> faultView = if (shown) view else null }
+        val shown = replace(faultView, view, params)
+        faultView = if (shown) view else null
+        if (!shown) {
+            // buildFault may have started the pulse for a view that never appeared.
+            pulse?.cancel()
+            pulse = null
+        }
+        return shown
     }
 
     fun hideFault() {

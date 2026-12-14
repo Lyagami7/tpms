@@ -3,8 +3,10 @@ package com.tpms.app.data.persistence
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -37,7 +39,11 @@ data class UsbPermissionStats(
     val lastRequestMs: Long?
 )
 
-private val Context.heartbeatDataStore: DataStore<Preferences> by preferencesDataStore(name = "tpms_heartbeat")
+// A corrupt (e.g. truncated) file is replaced by an empty one instead of failing every start.
+private val Context.heartbeatDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "tpms_heartbeat",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 @Singleton
 class ServiceHeartbeatStore @Inject constructor(

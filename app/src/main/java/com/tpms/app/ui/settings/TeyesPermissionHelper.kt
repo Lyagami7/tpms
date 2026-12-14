@@ -39,13 +39,9 @@ object TeyesPermissionHelper {
         if (HeadUnitDetection.profile(context).isFyt) {
             if (openTeyesSettings(context)) return
         }
-        val packageUri = Uri.parse("package:${context.packageName}")
-        val requestIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            data = packageUri
-        }
-        if (tryStart(context, requestIntent)) return
-        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        if (tryStart(context, fallback)) return
+        // The direct "allow" dialog (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) needs a permission
+        // the app does not hold (Play policy); without it Settings finishes silently. Open the list.
+        if (tryStart(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) return
         if (openTeyesSettings(context)) return
         showManualHint(context, R.string.settings_teyes_manual_battery)
     }

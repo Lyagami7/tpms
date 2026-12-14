@@ -24,7 +24,7 @@ class UsbConnection @Inject constructor(
                 usbManager.deviceList.values,
                 settingsStore.preferredUsbVidPid.value
             )
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
         }
 
@@ -33,7 +33,7 @@ class UsbConnection @Inject constructor(
     fun listAllDevices(): List<UsbDevice> =
         try {
             usbManager.deviceList.values.toList()
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             emptyList()
         }
 
@@ -41,7 +41,7 @@ class UsbConnection @Inject constructor(
     fun isDevicePresent(deviceName: String): Boolean =
         try {
             usbManager.deviceList.containsKey(deviceName)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             false
         }
 
@@ -71,7 +71,7 @@ class UsbConnection @Inject constructor(
             debugLog.error(TAG, "Failed to claim endpoints for ${protocol.displayName}")
             try {
                 conn.close()
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
             return null
         }
         debugLog.info(TAG, "Connected, inEp=${claim.inEndpoint.address}, outEp=${claim.outEndpoint?.address}")
@@ -218,7 +218,7 @@ class UsbConnection @Inject constructor(
                 baud.size,
                 1000
             )
-        } catch (_: Throwable) {}
+        } catch (_: Exception) {}
     }
 
     companion object {

@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
 
         runCatching {
             debugLog.info("App", "TPMS Monitor started")
-            startupPermissions.ensureOnLaunch(this, notificationPermissionLauncher)
+            // Only on a fresh start: a recreate (day/night switch, rotation) must not ask again.
+            if (savedInstanceState == null) startupPermissions.ensureOnLaunch(this, notificationPermissionLauncher)
             TpmsMonitorService.start(this, userInitiated = true)
         }.onFailure { error ->
             debugLog.error("App", uiBreadcrumbs.describe())

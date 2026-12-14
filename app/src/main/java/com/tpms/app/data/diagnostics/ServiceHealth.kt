@@ -1,6 +1,7 @@
 package com.tpms.app.data.diagnostics
 
 import com.tpms.app.domain.CoarseAge
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -10,8 +11,9 @@ class ServiceHealth @Inject constructor() {
 
     @Volatile var pollCount: Long = 0
         private set
-    @Volatile var reconnectCount: Long = 0
-        private set
+    /** Counted by the session loop and by a session closed on another thread (service stop). */
+    private val reconnects = AtomicLong()
+    val reconnectCount: Long get() = reconnects.get()
     @Volatile var staleReconnectCount: Long = 0
         private set
     @Volatile var lastPollCompletedAtMs: Long = 0
@@ -28,12 +30,12 @@ class ServiceHealth @Inject constructor() {
     }
 
     fun recordReconnect() {
-        reconnectCount++
+        reconnects.incrementAndGet()
     }
 
     fun recordStaleReconnect() {
         staleReconnectCount++
-        reconnectCount++
+        reconnects.incrementAndGet()
     }
 
     fun recordError(message: String) {

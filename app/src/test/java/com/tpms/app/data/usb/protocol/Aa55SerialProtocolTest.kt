@@ -188,6 +188,47 @@ class Aa55SerialProtocolTest {
         )
     }
 
+    @Test
+    fun feed_parsesFrameAfterLongJunkRunInOneChunk() {
+        val junk = ByteArray(300) { 0x11 }
+        val frame = protocol.buildTireStateFrame(tireId = 0x00, pressureRaw = 71, tempRaw = 65)
+
+        val sensors = protocol.feed(junk + frame, 1L)
+
+        assertEquals("FL", sensors.single().id)
+    }
+
+    @Test
+    fun feed_strayHeaderDoesNotHoldBackFollowingFramesFedByteByByte() {
+        val stream = bytes(0x55, 0xAA, 0x40) + fourTireFrames()
+
+        val sensors = stream.flatMap { protocol.feed(byteArrayOf(it), 1L) }
+
+        assertEquals(listOf("FL", "FR", "RL", "RR"), sensors.map { it.id })
+    }
+
+    @Test
+    fun feed_sameReadingsWhereverTheStreamIsCut() {
+        val frames = fourTireFrames()
+        val stream = bytes(0x00, 0x13) + bytes(0x55, 0xAA, 0x40) + frames.copyOfRange(0, 16) +
+            bytes(0x55, 0xAA, 0x08, 0x00) + frames.copyOfRange(16, frames.size)
+        val expected = Aa55SerialProtocol().feed(stream, 1L)
+        assertEquals(listOf("FL", "FR", "RL", "RR"), expected.map { it.id })
+
+        for (cut in 0..stream.size) {
+            val parser = Aa55SerialProtocol()
+            val sensors = parser.feed(stream.copyOfRange(0, cut), 1L) +
+                parser.feed(stream.copyOfRange(cut, stream.size), 1L)
+            assertEquals("cut at $cut", expected, sensors)
+        }
+    }
+
+    private fun fourTireFrames(): ByteArray =
+        protocol.buildTireStateFrame(tireId = 0x00, pressureRaw = 71, tempRaw = 65) +
+            protocol.buildTireStateFrame(tireId = 0x01, pressureRaw = 70, tempRaw = 67) +
+            protocol.buildTireStateFrame(tireId = 0x10, pressureRaw = 67, tempRaw = 67) +
+            protocol.buildTireStateFrame(tireId = 0x11, pressureRaw = 68, tempRaw = 66)
+
     private fun bytes(vararg values: Int): ByteArray = values.map { it.toByte() }.toByteArray()
 
     /** Builds a frame from [values] and replaces its last byte with the XOR checksum. */
