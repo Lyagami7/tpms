@@ -1,5 +1,6 @@
 package com.tpms.app.data.diagnostics
 
+import com.tpms.app.domain.CoarseAge
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -42,10 +43,15 @@ class ServiceHealth @Inject constructor() {
     fun uptimeSeconds(now: Long = System.currentTimeMillis()): Long =
         (now - serviceStartedAtMs).coerceAtLeast(0) / 1000
 
+    /**
+     * One-line health summary. [coarse] (the persistent notification): uptime as [CoarseAge] and no
+     * poll count, so the line does not change every second; the diagnostic report keeps the exact form.
+     */
     fun healthLine(
         frameAgeSec: Long?,
         isReconnecting: Boolean,
-        protocolUnhealthy: Boolean
+        protocolUnhealthy: Boolean,
+        coarse: Boolean = false
     ): String {
         val health = when {
             isReconnecting -> "reconnecting"
@@ -56,6 +62,9 @@ class ServiceHealth @Inject constructor() {
             else -> "critical"
         }
         val err = lastError?.let { " err=$it" }.orEmpty()
+        if (coarse) {
+            return "health=$health uptime=${CoarseAge.format(uptimeSeconds())} reconn=$reconnectCount stale=$staleReconnectCount$err"
+        }
         return "health=$health uptime=${uptimeSeconds()}s polls=$pollCount reconn=$reconnectCount stale=$staleReconnectCount$err"
     }
 

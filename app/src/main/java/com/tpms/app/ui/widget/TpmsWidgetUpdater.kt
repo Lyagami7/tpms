@@ -54,41 +54,48 @@ object TpmsWidgetUpdater {
                 for (appWidgetId in appWidgetIds) {
                     pushUpdate(context, appWidgetManager, layoutKind, appWidgetId, snapshot)
                 }
-                TpmsMonitorService.start(context)
+                // The service's widget gate did not see this push: it redraws from live data.
+                // Guarded: a failed start must not replace the good snapshot with the offline one below.
+                runCatching { TpmsMonitorService.start(context, widgetsDrawn = true) }
             } catch (error: Exception) {
                 Log.w(TAG, "Widget refresh failed", error)
                 val empty = WidgetSnapshot.empty(context)
                 for (appWidgetId in appWidgetIds) {
                     pushUpdate(context, appWidgetManager, layoutKind, appWidgetId, empty)
                 }
+                // The offline fallback must not stay up while a running service has data.
+                runCatching { TpmsMonitorService.start(context, widgetsDrawn = true) }
             } finally {
                 onComplete?.invoke()
             }
         }
     }
 
-    fun pushUpdateAll(context: Context, snapshot: WidgetSnapshot) {
-        try {
-            val manager = AppWidgetManager.getInstance(context)
-            ALL_PROVIDERS.forEach { (providerClass, layoutKind) ->
-                val ids = manager.getAppWidgetIds(ComponentName(context, providerClass))
-                ids.forEach { id ->
-                    pushUpdate(context, manager, layoutKind, id, snapshot)
-                }
+    /** Pushes [snapshot] to every placed widget; true if every push succeeded (also when none is placed). */
+    fun pushUpdateAll(context: Context, snapshot: WidgetSnapshot): Boolean = try {
+        val manager = AppWidgetManager.getInstance(context)
+        var allPushed = true
+        ALL_PROVIDERS.forEach { (providerClass, layoutKind) ->
+            val ids = manager.getAppWidgetIds(ComponentName(context, providerClass))
+            ids.forEach { id ->
+                if (!pushUpdate(context, manager, layoutKind, id, snapshot)) allPushed = false
             }
-        } catch (error: Exception) {
-            Log.w(TAG, "Widget pushUpdateAll failed", error)
         }
+        allPushed
+    } catch (error: Exception) {
+        Log.w(TAG, "Widget pushUpdateAll failed", error)
+        false
     }
 
+    /** Pushes [snapshot] to widget [appWidgetId]; false if it failed (logged). */
     fun pushUpdate(
         context: Context,
         manager: AppWidgetManager,
         layoutKind: WidgetLayoutKind,
         appWidgetId: Int,
         snapshot: WidgetSnapshot
-    ) {
-        try {
+    ): Boolean {
+        return try {
             val views = when (layoutKind) {
                 WidgetLayoutKind.CAR -> {
                     val (widthDp, heightDp) = widgetSizeDp(context, manager, appWidgetId)
@@ -105,8 +112,10 @@ object TpmsWidgetUpdater {
             )
             views.setOnClickPendingIntent(R.id.widget_container, intent)
             manager.updateAppWidget(appWidgetId, views)
+            true
         } catch (error: Exception) {
             Log.w(TAG, "Widget update failed for id=$appWidgetId", error)
+            false
         }
     }
 

@@ -43,12 +43,15 @@ data class WidgetTireSlot(
     val displayStatus: WidgetTireStatus get() = if (muted) WidgetTireStatus.EMPTY else status
 }
 
+/**
+ * Everything a widget, the floating panel and the notification draw, and nothing else: the data age
+ * and staleness are already part of [connectionStatus]. Equal snapshots draw the same, so callers
+ * skip redrawing an unchanged one.
+ */
 data class WidgetSnapshot(
     val connectionStatus: String,
     val unitLabel: String,
     val tires: List<WidgetTireSlot>,
-    val dataAgeSec: Long? = null,
-    val dataStale: Boolean = false,
     val useLightTheme: Boolean = false
 ) {
     companion object {
@@ -89,7 +92,7 @@ data class WidgetSnapshot(
                 else -> baseStatus
             }
 
-            return WidgetSnapshot(status, unit.localizedLabel(context), tires, dataAgeSec, dataStale, useLightTheme)
+            return WidgetSnapshot(status, unit.localizedLabel(context), tires, useLightTheme)
         }
 
         fun resolveLightTheme(context: Context, mode: WidgetThemeMode): Boolean = when (mode) {

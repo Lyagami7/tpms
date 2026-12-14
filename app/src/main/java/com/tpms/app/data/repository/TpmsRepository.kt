@@ -15,18 +15,22 @@ import com.tpms.app.data.usb.ReadingConfirmationFilter
 import com.tpms.app.data.usb.UsbConnection
 import com.tpms.app.data.usb.UsbDebugLog
 import com.tpms.app.data.usb.UsbDeviceInfo
+import com.tpms.app.data.usb.UsbLink
 import com.tpms.app.data.usb.protocol.Aa55AuxFrame
 import com.tpms.app.data.usb.protocol.Aa55EmptySlots
 import com.tpms.app.data.usb.toHexPreview
 import com.tpms.app.data.settings.SettingsStore
 import com.tpms.app.domain.AlertRank
 import com.tpms.app.domain.AlertTracker
+import com.tpms.app.domain.CoarseAge
 import com.tpms.app.domain.ConnectionHealthPolicy
 import com.tpms.app.domain.HistoryThrottle
 import com.tpms.app.domain.PressureCalibration
 import com.tpms.app.domain.PressureTemperature
+import com.tpms.app.domain.ReceptionStats
 import com.tpms.app.domain.RecoveryState
 import com.tpms.app.domain.SensorFreshness
+import com.tpms.app.domain.SessionOutcome
 import com.tpms.app.domain.SlowLeak
 import com.tpms.app.domain.SpikeGuard
 import com.tpms.app.domain.UsbFault
@@ -46,10 +50,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -127,16 +133,11 @@ class TpmsRepository @Inject constructor(
     /** Far jumps of AA55/Deelife readings wait for confirmation; spikes mark a sensor faulty. Reset per session. Under [wheelsLock]. */
     private val spikeGuard = SpikeGuard()
 
-    /** When each seen sensor was last heard (a transmission, or a value change on AA55), newest last. Under [wheelsLock]. */
-    private val heardAt = HashMap<String, ArrayDeque<Long>>()
-
-    /** Arrival gaps of readings in this session, to tell an acknowledged AA55 receiver that stopped repeating. Under [wheelsLock]. */
-    private val arrivalGaps = ArrayDeque<Long>()
-    private val lastArrivalAt = HashMap<String, Long>()
-
-    /** Readings and value changes per wheel label since [frameStatsSinceMs], for the log. Under [wheelsLock]. */
-    private val frameStats = HashMap<String, IntArray>()
-    private var frameStatsSinceMs = 0L
+    /**
+     * Heard times per seen sensor (→ intervalMs), this session's arrival gaps (acknowledged AA55
+     * receiver that stopped repeating) and per-wheel frame counts for the log. Under [wheelsLock].
+     */
+    private val receptionStats = ReceptionStats()
 
     /** Slow leaks found by the last check: sensor id → its pressure (reference temperature) then. Under [wheelsLock]. */
     private val slowLeaks = HashMap<String, Float>()
@@ -211,13 +212,24 @@ class TpmsRepository @Inject constructor(
         }
         repoScope.launch {
             snapshotWrites.filterNotNull().collect { write ->
-                runCatching {
+                val written = runCatching {
                     if (write.wheels.isEmpty()) {
                         lastKnownSnapshotStore.clear()
                     } else {
                         lastKnownSnapshotStore.save(write.wheels, write.protocol, write.savedAtMs)
                     }
-                }.onFailure { debugLog.warn("Repository", "Snapshot write failed: ${it.message}") }
+                }.onFailure { debugLog.warn("Repository", "Snapshot write failed: ${it.message}") }.isSuccess
+                // Each write rewrites a file: a streaming receiver would otherwise write every few
+                // seconds. After a successful write, steady repeats (same wheels, same alerts) wait up
+                // to SNAPSHOT_MIN_INTERVAL_MS and only the newest of them is written. A clear (no wheel
+                // left) or a change of the wheels' sensors or alerts is written at once: FYT may kill
+                // the process right after ACC off. After a failed write the next request is tried at once.
+                if (written && write.wheels.isNotEmpty()) {
+                    val key = write.alertKey()
+                    withTimeoutOrNull(SNAPSHOT_MIN_INTERVAL_MS) {
+                        snapshotWrites.first { it != null && (it.wheels.isEmpty() || it.alertKey() != key) }
+                    }
+                }
             }
         }
     }
@@ -366,11 +378,17 @@ class TpmsRepository @Inject constructor(
         serviceHealth = serviceHealth
     )
 
-    fun serviceStatusLine(): String {
+    /**
+     * One-line service status for the diagnostic report (exact ages) and, [coarse], for the
+     * persistent notification: ages as [CoarseAge] and no poll count, so the line changes only every
+     * ten seconds or more and the notification is not re-posted every second.
+     */
+    fun serviceStatusLine(coarse: Boolean = false): String {
         val protocol = activeProtocol()?.displayName ?: "no protocol"
         val dongle = activeSession?.vidPid ?: "no dongle"
-        val frameAge = lastFrameAgeSeconds()?.let { "${it}s ago" } ?: "never"
-        val validAge = lastValidFrameAgeSeconds()?.let { "${it}s ago" } ?: "never"
+        fun age(seconds: Long): String = if (coarse) CoarseAge.format(seconds) else "${seconds}s"
+        val frameAge = lastFrameAgeSeconds()?.let { "${age(it)} ago" } ?: "never"
+        val validAge = lastValidFrameAgeSeconds()?.let { "${age(it)} ago" } ?: "never"
         val stateLabel = when (_state.value) {
             is TpmsState.Disconnected -> if (isReconnecting) "reconnecting" else "disconnected"
             is TpmsState.Connecting -> "connecting"
@@ -381,7 +399,8 @@ class TpmsRepository @Inject constructor(
         val health = serviceHealth.healthLine(
             frameAgeSec = lastValidFrameAgeSeconds(),
             isReconnecting = isReconnecting,
-            protocolUnhealthy = isProtocolUnhealthy()
+            protocolUnhealthy = isProtocolUnhealthy(),
+            coarse = coarse
         )
         return "$stateLabel · $protocol · $dongle · frame $frameAge · valid $validAge$protocolWarn · screen ${uiBreadcrumbs.lastScreen} · $health"
     }
@@ -459,42 +478,73 @@ class TpmsRepository @Inject constructor(
 
     fun activeSession(): DongleSession? = activeSession
 
-    /** Opens [device] and starts its reader. Returns null if it could not be opened. */
-    fun openSession(device: UsbDevice): DongleSession? {
+    /**
+     * Opens [device] and starts its reader. Returns null if it could not be opened. When a session
+     * was already built but the open failed after it and its reader could not be stopped,
+     * [onReaderStuck] gets that session's outcome before null is returned, so the caller can count
+     * it like any session that ended with a stuck reader.
+     */
+    fun openSession(device: UsbDevice, onReaderStuck: (SessionOutcome) -> Unit = {}): DongleSession? {
+        var link: UsbLink? = null
+        var session: DongleSession? = null
         return try {
             val protocol = dongleDetector.resolve(device, settingsStore.dongleProtocolMode.value)
-            val link = usbConnection.open(device, protocol) ?: run {
+            val opened = usbConnection.open(device, protocol) ?: run {
                 debugLog.error("Repository", "Failed to open dongle ${UsbDeviceInfo.vidPid(device)}")
                 return null
             }
+            link = opened
             // Experiment: acknowledged AA55 frames may stop repeating, so one frame = one transmission.
             val ack = settingsStore.aa55AckFrames.value && protocol.streamsContinuously
             val confirmation = if (ack) ReadingConfirmationFilter.forHid() else FrameDecoder.defaultConfirmation(protocol)
-            val session = DongleSession(link, FrameDecoder(protocol, confirmation), debugLog, ackFrames = ack)
-            dongleOpenedAtMs = session.openedAtMs
+            val created = DongleSession(opened, FrameDecoder(protocol, confirmation), debugLog, ackFrames = ack)
+            session = created
+            dongleOpenedAtMs = created.openedAtMs
             lastFrameAtMs = 0L
             lastValidFrameAtMs = 0L
-            activeSession = session
+            activeSession = created
             resetAa55EmptySlots()
-            session.start()
+            created.start()
             // Under the lock so a concurrent snapshot restore cannot overwrite Connecting with Disconnected
             // or the live protocol with the snapshot's.
             synchronized(wheelsLock) {
                 lastSessionProtocol = protocol
                 isReconnecting = false
                 spikeGuard.reset()
-                arrivalGaps.clear()
-                lastArrivalAt.clear()
-                frameStats.clear()
-                frameStatsSinceMs = session.openedAtMs
+                receptionStats.startSession(created.openedAtMs)
                 updateState(TpmsState.Connecting(attempt = 0))
             }
             if (ack) debugLog.info("Repository", "AA55 frame acknowledgements on (experiment)")
-            debugLog.info("Repository", "Session opened: ${link.deviceName} (${link.vidPid}) as ${protocol.displayName}")
-            session
+            debugLog.info("Repository", "Session opened: ${opened.deviceName} (${opened.vidPid}) as ${protocol.displayName}")
+            created
         } catch (e: Exception) {
             debugLog.error("Repository", "openSession crashed: ${e.message}")
             serviceHealth.recordError("openSession: ${e.message}")
+            // Nothing half-opened stays behind. A built session is closed (its close releases and
+            // closes the link once its reader is gone) and, if already published, unpublished so it
+            // cannot pass for live; a link opened before the session was built is released and closed
+            // here.
+            val half = session
+            if (half != null) {
+                val stopped = runCatching { half.close("open failed") }.getOrDefault(false)
+                if (!stopped) {
+                    debugLog.error("Repository", "openSession: reader of the failed session is stuck")
+                    serviceHealth.recordError("openSession: reader stuck after open failed")
+                }
+                if (activeSession === half) {
+                    activeSession = null
+                    dongleOpenedAtMs = 0L
+                }
+                if (!stopped) {
+                    runCatching { onReaderStuck(SessionOutcome(receivedBytes = half.hasReceivedBytes, readerStopped = false)) }
+                        .onFailure { debugLog.warn("Repository", "openSession: stuck reader callback failed: ${it.message}") }
+                }
+            } else {
+                link?.let { orphan ->
+                    runCatching { orphan.releaseInterfaces() }
+                    runCatching { orphan.close() }
+                }
+            }
             null
         }
     }
@@ -567,6 +617,10 @@ class TpmsRepository @Inject constructor(
         } else {
             synchronized(wheelsLock) {
                 alertTracker.clear()
+                // Per-sensor memory goes with the sensors it describes.
+                receptionStats.forgetSensors()
+                historyThrottle.retain(emptySet())
+                slowLeaks.clear()
                 _seenSensors.value = emptyMap()
                 _aa55EmptySlots.value = emptySet()
                 _wheels.value = emptyMap()
@@ -632,9 +686,16 @@ class TpmsRepository @Inject constructor(
             val toWrite = synchronized(wheelsLock) {
                 placeReadingLocked(reading)?.takeIf { historyThrottle.shouldWrite(it) }
             } ?: return
-            runCatching { sensorDao.insert(toWrite.toReading()) }
-                .onFailure { debugLog.warn("Repository", "DB insert failed: ${it.message}") }
+            try {
+                sensorDao.insert(toWrite.toReading())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                debugLog.warn("Repository", "DB insert failed: ${e.message}")
+            }
             pruneHistoryIfDue()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             debugLog.warn("Repository", "applySensorUpdate failed: ${e.message}")
         }
@@ -645,8 +706,13 @@ class TpmsRepository @Inject constructor(
         val now = System.currentTimeMillis()
         if (now - lastHistoryPruneAtMs in 0 until HISTORY_PRUNE_INTERVAL_MS) return
         lastHistoryPruneAtMs = now
-        runCatching { sensorDao.deleteOlderThan(now - HISTORY_RETENTION_MS) }
-            .onFailure { debugLog.warn("Repository", "DB prune failed: ${it.message}") }
+        try {
+            sensorDao.deleteOlderThan(now - HISTORY_RETENTION_MS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            debugLog.warn("Repository", "DB prune failed: ${e.message}")
+        }
     }
 
     /**
@@ -657,15 +723,18 @@ class TpmsRepository @Inject constructor(
     private fun placeReadingLocked(reading: TireSensor): TireSensor? {
         val previous = _seenSensors.value[reading.id]
         val streaming = streamingNow()
-        recordArrivalLocked(reading)
+        receptionStats.recordArrival(reading.id, reading.timestamp)
         // Calibration first: limits, alerts, history and the snapshot all see the corrected pressure.
         val calibrated = PressureCalibration.apply(reading, settingsStore.pressureOffsets.value[reading.id] ?: 0f)
         // A repeating receiver repeats a bad transmission too: a far jump waits for confirmation.
         val confirmed = if (streaming) spikeGuard.offer(calibrated, previous) ?: return null else calibrated
         val valueSinceMs = valueSince(confirmed, previous)
         val heard = !streaming || valueSinceMs == confirmed.timestamp
-        countFrameLocked(confirmed.label.ifBlank { confirmed.id }, changed = valueSinceMs == confirmed.timestamp)
-        val corrected = confirmed.copy(valueSinceMs = valueSinceMs, intervalMs = heardIntervalLocked(confirmed.id, confirmed.timestamp, heard))
+        receptionStats.countFrame(confirmed.label.ifBlank { confirmed.id }, changed = valueSinceMs == confirmed.timestamp)
+        val corrected = confirmed.copy(
+            valueSinceMs = valueSinceMs,
+            intervalMs = receptionStats.heardInterval(confirmed.id, confirmed.timestamp, heard)
+        )
         // Memory for every seen sensor, so one placed later by a settings change shows its alert.
         val own = alertTracker.apply(corrected, settingsStore.thresholds.value)
         val sensor = sessionAlertsLocked(crossCheckLocked(own, previous, streaming, own.timestamp))
@@ -700,55 +769,14 @@ class TpmsRepository @Inject constructor(
     private fun streamingNow(session: DongleSession? = activeSession): Boolean {
         val protocol = session?.protocol ?: lastSessionProtocol
         if (protocol?.streamsContinuously != true) return false
-        return !(session?.ackFrames == true && framesStoppedRepeatingLocked())
-    }
-
-    /** Readings of this session arrive seconds apart, not every cycle: the receiver no longer repeats. */
-    private fun framesStoppedRepeatingLocked(): Boolean {
-        if (arrivalGaps.size < MIN_ARRIVAL_GAPS) return false
-        return WheelCrossCheck.median(arrivalGaps.sorted()) >= REPEATING_GAP_MS
-    }
-
-    private fun recordArrivalLocked(reading: TireSensor) {
-        lastArrivalAt[reading.id]?.let { last ->
-            val gap = reading.timestamp - last
-            if (gap > 0L) {
-                arrivalGaps.addLast(gap)
-                while (arrivalGaps.size > ARRIVAL_GAPS_KEPT) arrivalGaps.removeFirst()
-            }
-        }
-        lastArrivalAt[reading.id] = reading.timestamp
-    }
-
-    /** [TireSensor.intervalMs] of sensor [id]: median gap between its last times heard; 0 until two gaps are known. */
-    private fun heardIntervalLocked(id: String, at: Long, heard: Boolean): Long {
-        val times = heardAt.getOrPut(id) { ArrayDeque() }
-        if (heard && times.lastOrNull() != at) {
-            times.addLast(at)
-            while (times.size > HEARD_TIMES_KEPT) times.removeFirst()
-        }
-        if (times.size < 3) return 0L
-        val gaps = times.zipWithNext { a, b -> b - a }.filter { it > 0L }.sorted()
-        return if (gaps.isEmpty()) 0L else WheelCrossCheck.median(gaps)
-    }
-
-    private fun countFrameLocked(label: String, changed: Boolean) {
-        val counts = frameStats.getOrPut(label) { IntArray(2) }
-        counts[0]++
-        if (changed) counts[1]++
+        return !(session?.ackFrames == true && receptionStats.framesStoppedRepeating())
     }
 
     /** Once a minute on a streaming session: readings and value changes per wheel, for the experiment and diagnostics. */
     private fun logFrameStatsIfDue(session: DongleSession, now: Long) {
         if (!session.protocol.streamsContinuously) return
-        val line = synchronized(wheelsLock) {
-            if (now - frameStatsSinceMs < FRAME_STATS_INTERVAL_MS) return
-            frameStatsSinceMs = now
-            val text = frameStats.toSortedMap().entries.joinToString { (label, c) -> "$label ${c[0]}/${c[1]}" }
-            frameStats.clear()
-            text
-        }
-        val mode = if (session.ackFrames) " (acknowledged, ${if (synchronized(wheelsLock) { framesStoppedRepeatingLocked() }) "not repeating" else "repeating"})" else ""
+        val line = synchronized(wheelsLock) { receptionStats.takeStatsIfDue(now) } ?: return
+        val mode = if (session.ackFrames) " (acknowledged, ${if (synchronized(wheelsLock) { receptionStats.framesStoppedRepeating() }) "not repeating" else "repeating"})" else ""
         debugLog.info("Frames", "Per minute, readings/changes$mode: ${line.ifEmpty { "none" }}")
     }
 
@@ -889,7 +917,7 @@ class TpmsRepository @Inject constructor(
             val kept = WheelAssignment.retainSeen(_seenSensors.value, wheels, mapping, pruneAt)
             if (kept.size != _seenSensors.value.size) _seenSensors.value = kept
             alertTracker.retain(kept.keys)
-            heardAt.keys.retainAll(kept.keys)
+            receptionStats.retainSensors(kept.keys)
             historyThrottle.retain(kept.keys)
             slowLeaks.keys.retainAll(kept.keys)
         }
@@ -998,7 +1026,14 @@ class TpmsRepository @Inject constructor(
         val wheels: Map<String, TireSensor>,
         val protocol: DongleProtocol?,
         val savedAtMs: Long
-    )
+    ) {
+        /**
+         * Which sensors are on the wheels and what alert each has: a change is written without delay.
+         * Computed by the snapshot writer, not under [wheelsLock] where the request is made.
+         */
+        fun alertKey(): Set<Triple<String, AlertType?, AlertLevel?>> =
+            wheels.values.mapTo(HashSet()) { Triple(it.id, it.alertType, it.alertLevel) }
+    }
 
     companion object {
         private const val RAW_TAG = "TPMS_RAW"
@@ -1006,14 +1041,10 @@ class TpmsRepository @Inject constructor(
         private const val RECEIVE_TICK_MS = 1_000L
         /** How often the wheels are cross-checked for silent / frozen sensors. */
         private const val CROSS_CHECK_INTERVAL_MS = 5_000L
-        private const val HEARD_TIMES_KEPT = 9
-        private const val ARRIVAL_GAPS_KEPT = 40
-        private const val MIN_ARRIVAL_GAPS = 8
-        /** A repeating AA55 receiver sends each slot every ~2 s; longer median gaps mean it stopped repeating. */
-        private const val REPEATING_GAP_MS = 5_000L
-        private const val FRAME_STATS_INTERVAL_MS = 60_000L
         /** Sensor history kept in the database; older readings are deleted. */
         private const val HISTORY_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         private const val HISTORY_PRUNE_INTERVAL_MS = 60L * 60 * 1000
+        /** Least gap between two last-known snapshot writes of unchanged wheels and alerts (changes and clears are written at once). */
+        private const val SNAPSHOT_MIN_INTERVAL_MS = 15_000L
     }
 }

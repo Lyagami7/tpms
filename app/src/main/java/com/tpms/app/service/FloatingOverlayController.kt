@@ -22,6 +22,9 @@ class FloatingOverlayController @Inject constructor() {
     private var windowManager: WindowManager? = null
     private var position: OverlayPosition = OverlayPosition.DEFAULT
 
+    /** What [overlayView] shows now: an unchanged snapshot is not bound again. */
+    private var boundSnapshot: WidgetSnapshot? = null
+
     fun canDrawOverlays(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
 
@@ -33,11 +36,14 @@ class FloatingOverlayController @Inject constructor() {
         reposition(position)
 
         // The permission may be revoked between the check and the add: then nothing is shown.
-        val view = overlayView ?: (createOverlayView(appContext, wm) ?: return).also { overlayView = it }
-        bindSnapshot(view, snapshot)
-        view.setOnClickListener {
-            appContext.startActivity(MainActivity.newIntent(appContext))
+        val view = overlayView ?: (createOverlayView(appContext, wm) ?: return).also {
+            overlayView = it
+            boundSnapshot = null
+            it.setOnClickListener { appContext.startActivity(MainActivity.newIntent(appContext)) }
         }
+        if (snapshot == boundSnapshot) return
+        bindSnapshot(view, snapshot)
+        boundSnapshot = snapshot
     }
 
     /** Moves the panel to [newPosition] at once if it is shown; remembered for the next show otherwise. */
@@ -56,6 +62,7 @@ class FloatingOverlayController @Inject constructor() {
         val view = overlayView ?: return
         runCatching { wm.removeView(view) }
         overlayView = null
+        boundSnapshot = null
     }
 
     private fun createOverlayView(context: Context, wm: WindowManager): View? {
