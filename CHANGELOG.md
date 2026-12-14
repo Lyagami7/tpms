@@ -4,6 +4,23 @@ All notable changes to TPMS Monitor. Versions follow the release tags (`vX.Y.Z`)
 
 ## [Unreleased]
 
+## [1.1.7a3] — 2026-12-14
+
+### Reliability
+- **A puncture frame is no longer lost behind noise:** on a 55AA receiver, more than 256 junk bytes in one USB packet threw away the valid frame after them.
+- **A settings file broken by a power loss** no longer stops the app for good: it used to crash on every start, and the service restarted into the same crash. A broken file is replaced; a read error keeps the defaults and tries again.
+- Stopping monitoring while the dongle was being opened no longer leaves it held, which blocked every later connection until a reboot, and no longer brings back the readings that were just cleared.
+- The header no longer says "connected" while reconnecting.
+- The battery button in System check opens the battery optimisation list on every head unit (it did nothing outside FYT).
+- Alert notifications come back after notifications are switched on again.
+- The notification permission is no longer asked again on every day/night switch.
+- Fewer flash writes and redraws: the last readings are saved at most every 15 s while unchanged (changes and alerts at once), the heartbeat every 25–30 s; widgets and the persistent notification are redrawn only when what they show changed.
+- A half-opened dongle is released.
+
+### Project
+- New tests: a puncture from raw 55AA / HID bytes to the red window with its signal; an unacknowledged *Danger* keeps its window and signal whatever else happens; the alert rules stay free of Android code.
+- Debug builds log disk and leak problems (StrictMode); test coverage report in CI.
+
 ## [1.1.7a2] — 2026-12-13
 
 ### Alerts
