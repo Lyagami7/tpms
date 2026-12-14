@@ -6,14 +6,6 @@
     <string name="notification_channel_status">Trạng thái TPMS</string>
     <string name="notification_channel_alert">Cảnh báo TPMS</string>
     <string name="notification_service_running">Đang giám sát TPMS</string>
-    <string name="notification_alert_low_pressure">Áp suất lốp thấp</string>
-    <string name="notification_alert_high_pressure">Áp suất lốp cao</string>
-    <string name="notification_alert_high_temp">Nhiệt độ lốp cao</string>
-    <string name="notification_alert_battery_low">Pin cảm biến TPMS yếu</string>
-    <string name="notification_alert_pressure_drop">Mất áp suất nhanh</string>
-    <string name="notification_alert_sensor_lost">Cảm biến TPMS không phản hồi</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">Áp suất: %1$s</string>
     <string name="alert_monitoring_title">Giám sát áp suất lốp không hoạt động</string>
     <string name="alert_monitoring_text">Không có dữ liệu từ bộ thu TPMS — hãy kiểm tra dongle</string>
     <string name="notification_action_check">Kiểm tra ngay</string>
@@ -367,10 +359,6 @@
     <string name="alert_short_slow_leak">RÒ CHẬM</string>
     <string name="alert_short_hot_wheel">NÓNG</string>
     <string name="alert_short_sensor_faulty">CẢM BIẾN?</string>
-    <string name="notification_alert_axle_gap">Áp suất thấp hơn bánh còn lại cùng trục</string>
-    <string name="notification_alert_slow_leak">Lốp đang xì hơi chậm</string>
-    <string name="notification_alert_hot_wheel">Bánh xe nóng hơn hẳn các bánh khác</string>
-    <string name="notification_alert_sensor_faulty">Cảm biến TPMS gửi giá trị sai</string>
     <string name="alert_card_axle_gap">Thấp hơn bên kia</string>
     <string name="alert_card_slow_leak">Rò hơi chậm</string>
     <string name="alert_card_hot_wheel">Bánh xe nóng</string>

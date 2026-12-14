@@ -37,6 +37,7 @@ import com.tpms.app.domain.model.PressureUnit
 import com.tpms.app.domain.model.WidgetThemeMode
 import com.tpms.app.startup.SetupStatus
 import com.tpms.app.ui.localizedLabel
+import com.tpms.app.ui.localizedPressure
 
 /**
  * What a driver may want to change, in plain words: the recommended pressure (with the limits it gives
@@ -74,7 +75,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = viewModel::dismissCalibration,
             title = {
-                Text(stringResource(R.string.settings_calibrate_confirm_title, pressureWithUnit(proposed, pressureUnit)))
+                Text(stringResource(R.string.settings_calibrate_confirm_title, pressureUnit.localizedPressure(proposed)))
             },
             text = { Text(stringResource(R.string.settings_calibrate_confirm_text)) },
             confirmButton = {
@@ -108,7 +109,7 @@ fun SettingsScreen(
             SettingsStepperRow(
                 label = stringResource(R.string.settings_target_pressure),
                 description = stringResource(R.string.settings_target_pressure_hint),
-                value = pressureWithUnit(targetKpa, pressureUnit),
+                value = pressureUnit.localizedPressure(targetKpa),
                 onDecrease = { viewModel.stepTargetPressure(up = false) },
                 onIncrease = { viewModel.stepTargetPressure(up = true) }
             )
@@ -282,19 +283,15 @@ private fun LazyListScope.systemSection(problems: Int, onOpenSystemCheck: () -> 
     }
 }
 
-@Composable
-private fun pressureWithUnit(kpa: Float, unit: PressureUnit): String =
-    "${unit.formatFromKpa(kpa)} ${unit.localizedLabel()}"
-
 /** The limits the recommended pressure gives, in the user's unit: no percentages to work out. */
 @Composable
 private fun targetLimitsText(targetKpa: Float, unit: PressureUnit): String {
     val limits = PressureTarget.thresholds(targetKpa)
     return stringResource(
         R.string.settings_target_limits,
-        pressureWithUnit(limits.lowPressureKpa, unit),
-        pressureWithUnit(limits.highPressureKpa, unit),
-        pressureWithUnit(limits.criticalLowPressureKpa, unit)
+        unit.localizedPressure(limits.lowPressureKpa),
+        unit.localizedPressure(limits.highPressureKpa),
+        unit.localizedPressure(limits.criticalLowPressureKpa)
     )
 }
 

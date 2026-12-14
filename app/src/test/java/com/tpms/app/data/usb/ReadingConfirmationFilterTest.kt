@@ -144,6 +144,39 @@ class ReadingConfirmationFilterTest {
     }
 
     @Test
+    fun aa55_flappingBetweenTwoValuesNeverConfirmsEither() {
+        // Two values in turn, a second apart: neither ever arrives twice in a row.
+        val passed = (0 until 20).mapNotNull { i ->
+            filter.offer(reading(if (i % 2 == 0) 240f else 17f, at = i * 1_000L))
+        }
+        assertEquals(emptyList<TireSensor>(), passed)
+    }
+
+    @Test
+    fun aa55_flappingAwayFromTheConfirmedValueOnlyPassesTheConfirmedOne() {
+        filter.offer(reading(240f, at = 0L))
+        filter.offer(reading(240f, at = 500L))
+
+        val passed = (1..20).mapNotNull { i ->
+            filter.offer(reading(if (i % 2 == 0) 240f else 17f, at = i * 1_000L))?.pressureKpa
+        }
+        assertEquals(List(10) { 240f }, passed)
+    }
+
+    @Test
+    fun hid_flappingToALowValueNeverConfirmsIt() {
+        val hid = ReadingConfirmationFilter.forHid()
+        hid.offer(reading(230f, at = 0L))
+        hid.offer(reading(230f, at = 60_000L))
+
+        // A bad low frame between each two good transmissions, 10 s apart.
+        val passed = (1..20).mapNotNull { i ->
+            hid.offer(reading(if (i % 2 == 0) 230f else 40f, at = 60_000L + i * 10_000L))?.pressureKpa
+        }
+        assertEquals(List(10) { 230f }, passed)
+    }
+
+    @Test
     fun aa55_doesNotConfirmFalls() {
         // The AA55 receiver repeats its cache: a real change confirms by repetition, so no fall rule.
         assertNull(filter.offer(reading(200f, at = 0L)))

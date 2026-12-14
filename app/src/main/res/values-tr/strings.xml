@@ -6,14 +6,6 @@
     <string name="notification_channel_status">TPMS durumu</string>
     <string name="notification_channel_alert">TPMS uyarıları</string>
     <string name="notification_service_running">TPMS izleme etkin</string>
-    <string name="notification_alert_low_pressure">Lastik basıncı düşük</string>
-    <string name="notification_alert_high_pressure">Lastik basıncı yüksek</string>
-    <string name="notification_alert_high_temp">Lastik sıcaklığı yüksek</string>
-    <string name="notification_alert_battery_low">TPMS sensörünün pili zayıf</string>
-    <string name="notification_alert_pressure_drop">Hızlı basınç kaybı</string>
-    <string name="notification_alert_sensor_lost">TPMS sensörü yanıt vermiyor</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">Basınç: %1$s</string>
     <string name="alert_monitoring_title">Lastik basıncı izleme çalışmıyor</string>
     <string name="alert_monitoring_text">TPMS alıcısından veri gelmiyor — dongle’ı kontrol edin</string>
     <string name="notification_action_check">Kontrol et</string>
@@ -369,10 +361,6 @@
     <string name="alert_short_slow_leak">YAVAŞ KAÇAK</string>
     <string name="alert_short_hot_wheel">SICAK</string>
     <string name="alert_short_sensor_faulty">SENSÖR?</string>
-    <string name="notification_alert_axle_gap">Akstaki diğer tekerden düşük basınç</string>
-    <string name="notification_alert_slow_leak">Lastik yavaş yavaş basınç kaybediyor</string>
-    <string name="notification_alert_hot_wheel">Teker diğerlerinden çok daha sıcak</string>
-    <string name="notification_alert_sensor_faulty">TPMS sensörü hatalı değerler gönderiyor</string>
     <string name="alert_card_axle_gap">Diğer taraftan düşük</string>
     <string name="alert_card_slow_leak">Yavaş kaçak</string>
     <string name="alert_card_hot_wheel">Sıcak teker</string>

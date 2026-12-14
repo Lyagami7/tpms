@@ -6,14 +6,6 @@
     <string name="notification_channel_status">État TPMS</string>
     <string name="notification_channel_alert">Alertes TPMS</string>
     <string name="notification_service_running">La surveillance TPMS est active</string>
-    <string name="notification_alert_low_pressure">Pression des pneus basse</string>
-    <string name="notification_alert_high_pressure">Pression des pneus élevée</string>
-    <string name="notification_alert_high_temp">Température des pneus élevée</string>
-    <string name="notification_alert_battery_low">Pile du capteur TPMS faible</string>
-    <string name="notification_alert_pressure_drop">Perte de pression rapide</string>
-    <string name="notification_alert_sensor_lost">Le capteur TPMS ne répond pas</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">Pression : %1$s</string>
     <string name="alert_monitoring_title">La surveillance de la pression des pneus ne fonctionne pas</string>
     <string name="alert_monitoring_text">Aucune donnée du récepteur TPMS — vérifiez le dongle</string>
     <string name="notification_action_check">Vérifier</string>
@@ -371,10 +363,6 @@
     <string name="alert_short_slow_leak">FUITE LENTE</string>
     <string name="alert_short_hot_wheel">CHAUD</string>
     <string name="alert_short_sensor_faulty">CAPTEUR ?</string>
-    <string name="notification_alert_axle_gap">Pression plus basse que l’autre roue de l’essieu</string>
-    <string name="notification_alert_slow_leak">Le pneu perd lentement de la pression</string>
-    <string name="notification_alert_hot_wheel">Roue bien plus chaude que les autres</string>
-    <string name="notification_alert_sensor_faulty">Le capteur TPMS envoie des valeurs erronées</string>
     <string name="alert_card_axle_gap">Plus bas que l’autre côté</string>
     <string name="alert_card_slow_leak">Fuite lente</string>
     <string name="alert_card_hot_wheel">Roue chaude</string>

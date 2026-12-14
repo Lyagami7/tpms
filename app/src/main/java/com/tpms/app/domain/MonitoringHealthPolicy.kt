@@ -11,16 +11,6 @@ object MonitoringHealthPolicy {
         return now - since >= DISCONNECT_ALERT_MS
     }
 
-    fun shouldAlertMonitoringBlind(
-        dongleOpenedAtMs: Long,
-        lastValidFrameAtMs: Long,
-        now: Long = System.currentTimeMillis()
-    ): Boolean = ConnectionHealthPolicy.isProtocolUnhealthy(
-        dongleOpenedAtMs = dongleOpenedAtMs,
-        lastValidFrameAtMs = lastValidFrameAtMs,
-        now = now
-    )
-
     /**
      * Monitoring is blind: wheels are known (live or restored) but no live data reaches them — no
      * open session (dongle gone, reconnecting, no permission, stuck), or a streaming session without
@@ -30,17 +20,14 @@ object MonitoringHealthPolicy {
     fun isBlind(hasWheels: Boolean, hasLiveSession: Boolean, streamingWithoutFrames: Boolean): Boolean =
         hasWheels && (!hasLiveSession || streamingWithoutFrames)
 
-    /** What the "monitoring not working" notification must do. */
-    enum class BlindAction { POST, CANCEL, NONE }
-
-    /** [blindSinceMs]: start of the current blind spell; [notified]: its notification was posted. */
-    data class BlindState(val blindSinceMs: Long? = null, val notified: Boolean = false)
+    /** [blindSinceMs]: start of the current blind spell; [due]: "monitoring not working" fell due in it. */
+    data class BlindState(val blindSinceMs: Long? = null, val due: Boolean = false)
 
     /**
-     * One audible "monitoring not working" per blind spell: posted once the spell lasted
+     * "Monitoring not working" falls due once per blind spell, when the spell lasted
      * [DISCONNECT_ALERT_MS] with the screen on, counted from the later of the spell's start and the
-     * last SCREEN_ON ([screenOnAtMs]; reconnecting after a wake is not a fault); cancelled when live
-     * data is back. With the screen off nothing is posted (the car is parked).
+     * last SCREEN_ON ([screenOnAtMs]; reconnecting after a wake is not a fault); it ends when live
+     * data is back. With the screen off it does not fall due (the car is parked).
      */
     fun nextBlind(
         state: BlindState,
@@ -48,18 +35,11 @@ object MonitoringHealthPolicy {
         screenOn: Boolean,
         screenOnAtMs: Long,
         now: Long
-    ): Pair<BlindAction, BlindState> {
-        if (!blind) {
-            return (if (state.notified) BlindAction.CANCEL else BlindAction.NONE) to BlindState()
-        }
-        val since = state.blindSinceMs ?: now
-        val next = state.copy(blindSinceMs = since)
-        if (state.notified || !screenOn) return BlindAction.NONE to next
-        val from = maxOf(since, screenOnAtMs)
-        return if (now - from >= DISCONNECT_ALERT_MS) {
-            BlindAction.POST to next.copy(notified = true)
-        } else {
-            BlindAction.NONE to next
-        }
+    ): BlindState {
+        if (!blind) return BlindState()
+        val next = state.copy(blindSinceMs = state.blindSinceMs ?: now)
+        if (state.due || !screenOn) return next
+        val from = maxOf(next.blindSinceMs ?: now, screenOnAtMs)
+        return if (now - from >= DISCONNECT_ALERT_MS) next.copy(due = true) else next
     }
 }

@@ -6,14 +6,6 @@
     <string name="notification_channel_status">TPMS Status</string>
     <string name="notification_channel_alert">TPMS Alerts</string>
     <string name="notification_service_running">TPMS monitor is active</string>
-    <string name="notification_alert_low_pressure">Low tire pressure detected</string>
-    <string name="notification_alert_high_pressure">High tire pressure detected</string>
-    <string name="notification_alert_high_temp">High tire temperature detected</string>
-    <string name="notification_alert_battery_low">TPMS sensor battery low</string>
-    <string name="notification_alert_pressure_drop">Fast tyre pressure loss</string>
-    <string name="notification_alert_sensor_lost">TPMS sensor not responding</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">Pressure: %1$s</string>
     <string name="alert_monitoring_title">Tyre pressure monitoring is not working</string>
     <string name="alert_monitoring_text">No data from the TPMS receiver — check the dongle</string>
     <string name="notification_action_check">Check now</string>
@@ -388,10 +380,6 @@
     <string name="alert_short_slow_leak">SLOW LEAK</string>
     <string name="alert_short_hot_wheel">HOT</string>
     <string name="alert_short_sensor_faulty">SENSOR?</string>
-    <string name="notification_alert_axle_gap">Lower pressure than the other wheel of the axle</string>
-    <string name="notification_alert_slow_leak">Tyre slowly losing pressure</string>
-    <string name="notification_alert_hot_wheel">Wheel much hotter than the others</string>
-    <string name="notification_alert_sensor_faulty">TPMS sensor sends wrong values</string>
     <string name="alert_card_axle_gap">Lower than the other side</string>
     <string name="alert_card_slow_leak">Slow leak</string>
     <string name="alert_card_hot_wheel">Hot wheel</string>

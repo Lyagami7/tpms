@@ -22,6 +22,7 @@ import com.tpms.app.domain.WheelLayout
 import com.tpms.app.domain.model.PressureUnit
 import com.tpms.app.domain.model.TireSensor
 import com.tpms.app.ui.localizedLabel
+import com.tpms.app.ui.localizedPressure
 import com.tpms.app.ui.wheelPositionLabel
 
 /**
@@ -221,7 +222,7 @@ private fun WheelMappingRow(
 @Composable
 private fun sensorSummary(sensor: TireSensor, unit: PressureUnit): String {
     val pressure = if (sensor.pressureKpa.isFinite()) {
-        "${unit.formatFromKpa(sensor.pressureKpa)} ${unit.localizedLabel()}"
+        unit.localizedPressure(sensor.pressureKpa)
     } else {
         stringResource(R.string.value_em_dash)
     }

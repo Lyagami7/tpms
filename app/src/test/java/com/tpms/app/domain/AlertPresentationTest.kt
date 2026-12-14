@@ -12,6 +12,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class AlertPresentationTest {
 
@@ -419,5 +420,71 @@ class AlertPresentationTest {
         run.state = AlertPresentation.newTrip(run.state)
         val plan = run.step(input(now = t0 + 3_600_000))
         assertEquals(listOf("RR"), plan.bannerResolved)
+    }
+
+    // --- Property: an unacknowledged fault is never hidden or silenced ---
+
+    @Test
+    fun `mute pressed during a ringing fault does not stop its repeats`() {
+        val run = Run()
+        run.step(input(fault("FL"), now = t0))
+        run.state = AlertPresentation.muteAttention(run.state, t0 + 1_000)
+        val plan = run.step(input(fault("FL"), now = t0 + AlertPresentation.FAULT_REPEAT_MS))
+        assertNotNull(plan.window)
+        assertEquals(Sound.FAULT, plan.sound)
+    }
+
+    @Test
+    fun `an unacknowledged fault keeps the red window and rings at least every 30 s whatever else happens`() {
+        repeat(200) { seed -> checkFaultKeepsRinging(seed) }
+    }
+
+    /**
+     * A FAULT on FL that is never acknowledged; meanwhile its pressure and type change, attention
+     * alerts come and go on the other wheels, mute and «×» are pressed. Each step runs at the plan's
+     * next check time or earlier, as the coordinator's timer or a new input would.
+     */
+    private fun checkFaultKeepsRinging(seed: Int) {
+        val random = Random(seed)
+        val repeatMs = AlertPresentation.FAULT_REPEAT_MS
+        val attentionTypes = listOf(AlertType.LOW_PRESSURE, AlertType.HIGH_TEMP, AlertType.AXLE_GAP)
+        val run = Run()
+        var now = t0
+        var faultType = AlertType.LOW_PRESSURE
+        var faultKpa = 140f
+        val others = LinkedHashMap<String, AlertType>()
+
+        var plan = run.step(input(fault("FL", faultType, faultKpa), now = now))
+        assertEquals("seed $seed", Sound.FAULT, plan.sound)
+        var lastFaultSound = now
+        repeat(60) { i ->
+            val where = "seed $seed, step $i"
+            when (random.nextInt(5)) {
+                0 -> faultKpa = random.nextInt(20, 150).toFloat()
+                1 -> faultType = if (random.nextBoolean()) AlertType.LOW_PRESSURE else AlertType.PRESSURE_DROP
+                2 -> {
+                    val key = listOf("FR", "RL", "RR").random(random)
+                    if (others.remove(key) == null) others[key] = attentionTypes.random(random)
+                }
+                3 -> run.state = AlertPresentation.muteAttention(run.state, now)
+                4 -> run.state = AlertPresentation.dismissBanner(run.state)
+            }
+            val next = plan.nextCheckAtMs
+            assertNotNull("$where: no next check while the fault rings", next)
+            assertTrue("$where: next check $next before now $now", next!! >= now)
+            assertTrue("$where: next check later than the due signal", next <= lastFaultSound + repeatMs)
+            now = if (random.nextBoolean()) next else now + random.nextLong(0, next - now + 1)
+
+            val wheels = listOf(fault("FL", faultType, faultKpa)) + others.map { (key, type) -> attention(key, type) }
+            plan = run.step(input(*wheels.toTypedArray(), now = now))
+            assertNotNull("$where: red window hidden", plan.window)
+            assertTrue("$where: window shown as acknowledged", plan.windowUnacknowledged)
+            if (plan.sound == Sound.FAULT) {
+                assertTrue("$where: fault signal gap ${now - lastFaultSound} ms", now - lastFaultSound <= repeatMs)
+                lastFaultSound = now
+            } else {
+                assertTrue("$where: fault silent for ${now - lastFaultSound} ms", now - lastFaultSound < repeatMs)
+            }
+        }
     }
 }

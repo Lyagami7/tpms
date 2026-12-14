@@ -6,14 +6,6 @@
     <string name="notification_channel_status">Статус TPMS</string>
     <string name="notification_channel_alert">Оповещения TPMS</string>
     <string name="notification_service_running">Мониторинг TPMS активен</string>
-    <string name="notification_alert_low_pressure">Низкое давление в шине</string>
-    <string name="notification_alert_high_pressure">Высокое давление в шине</string>
-    <string name="notification_alert_high_temp">Высокая температура шины</string>
-    <string name="notification_alert_battery_low">Низкий заряд датчика TPMS</string>
-    <string name="notification_alert_pressure_drop">Быстрая потеря давления в шине</string>
-    <string name="notification_alert_sensor_lost">Датчик TPMS не отвечает</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">Давление: %1$s</string>
     <string name="alert_monitoring_title">Контроль давления не работает</string>
     <string name="alert_monitoring_text">Нет данных от приёмника TPMS — проверьте донгл</string>
     <string name="notification_action_check">Проверить</string>
@@ -392,10 +384,6 @@
     <string name="alert_short_slow_leak">ТРАВИТ</string>
     <string name="alert_short_hot_wheel">ГОРЯЧЕЕ</string>
     <string name="alert_short_sensor_faulty">ДАТЧИК?</string>
-    <string name="notification_alert_axle_gap">Давление ниже, чем на соседнем колесе оси</string>
-    <string name="notification_alert_slow_leak">Шина медленно спускает</string>
-    <string name="notification_alert_hot_wheel">Колесо намного горячее остальных</string>
-    <string name="notification_alert_sensor_faulty">Датчик TPMS присылает неверные значения</string>
     <string name="alert_card_axle_gap">Ниже, чем на соседнем</string>
     <string name="alert_card_slow_leak">Медленно спускает</string>
     <string name="alert_card_hot_wheel">Колесо горячее остальных</string>

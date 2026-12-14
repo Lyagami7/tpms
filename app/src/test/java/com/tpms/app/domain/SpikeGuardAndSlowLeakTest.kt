@@ -67,6 +67,20 @@ class SpikeGuardAndSlowLeakTest {
     }
 
     @Test
+    fun `a puncture to zero repeated every second is accepted within the confirmation time and is no spike`() {
+        val guard = SpikeGuard()
+        val accepted = reading(230f, 0)
+        val first = 1_000L
+        // The receiver repeats the slot's cached value every second.
+        val acceptedAt = (0..60).map { first + it * 1_000L }.firstOrNull { at ->
+            guard.offer(reading(0f, at), accepted) != null
+        }
+        assertEquals(first + SpikeGuard.CONFIRM_MS, acceptedAt)
+        assertEquals(0, guard.spikeCount("FL"))
+        assertFalse(guard.isFaulty("FL"))
+    }
+
+    @Test
     fun `three spikes make the sensor faulty until the session ends`() {
         val guard = SpikeGuard()
         val accepted = reading(230f, 0)

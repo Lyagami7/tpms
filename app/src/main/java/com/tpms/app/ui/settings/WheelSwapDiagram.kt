@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.tpms.app.R
 import com.tpms.app.domain.model.PressureUnit
 import com.tpms.app.domain.model.TireSensor
-import com.tpms.app.ui.localizedLabel
+import com.tpms.app.ui.localizedPressure
 import com.tpms.app.ui.theme.StatusColors
 import com.tpms.app.ui.theme.TpmsColors
 import com.tpms.app.ui.wheelPositionLabel
@@ -275,7 +275,7 @@ private fun WheelSensorLabel(
         Text(wheelPositionLabel(slot), fontSize = 12.sp, color = muted, textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             text = sensor?.pressureKpa?.takeIf { it.isFinite() }
-                ?.let { "${unit.formatFromKpa(it)} ${unit.localizedLabel()}" }
+                ?.let { unit.localizedPressure(it) }
                 ?: stringResource(R.string.value_em_dash),
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,

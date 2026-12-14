@@ -59,6 +59,7 @@ import com.tpms.app.domain.toSeverity
 import com.tpms.app.ui.adviceRes
 import com.tpms.app.ui.cardLabel
 import com.tpms.app.ui.localizedLabel
+import com.tpms.app.ui.localizedPressure
 import com.tpms.app.ui.theme.statusColor
 import com.tpms.app.ui.wheelPositionLabel
 import java.text.SimpleDateFormat
@@ -387,7 +388,7 @@ private fun WheelDetailSheet(
         }
 
         DetailRow(stringResource(R.string.detail_pressure), wheelDetailPressure(sensor, pressureUnit))
-        DetailRow(stringResource(R.string.detail_target), formatPressureWithUnit(targetKpa, pressureUnit))
+        DetailRow(stringResource(R.string.detail_target), pressureUnit.localizedPressure(targetKpa))
         DetailRow(stringResource(R.string.detail_temperature), wheelDetailTemperature(sensor))
         DetailRow(stringResource(R.string.detail_battery), sensor.batteryLabel())
         if (showTechnicalDetails) {
@@ -428,14 +429,10 @@ private fun wheelDetailPressure(sensor: TireSensor, unit: PressureUnit): String 
     val emDash = stringResource(R.string.value_em_dash)
     return when {
         sensor.alertType == AlertType.SENSOR_LOST -> emDash
-        sensor.pressureKpa.isFinite() -> formatPressureWithUnit(sensor.pressureKpa, unit)
+        sensor.pressureKpa.isFinite() -> unit.localizedPressure(sensor.pressureKpa)
         else -> emDash
     }
 }
-
-@Composable
-private fun formatPressureWithUnit(kpa: Float, unit: PressureUnit): String =
-    "${unit.formatFromKpa(kpa)} ${unit.localizedLabel()}"
 
 @Composable
 private fun wheelDetailTemperature(sensor: TireSensor): String {

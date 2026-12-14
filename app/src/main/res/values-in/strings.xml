@@ -6,14 +6,6 @@
     <string name="notification_channel_status">Status TPMS</string>
     <string name="notification_channel_alert">Peringatan TPMS</string>
     <string name="notification_service_running">Pemantauan TPMS aktif</string>
-    <string name="notification_alert_low_pressure">Tekanan ban rendah</string>
-    <string name="notification_alert_high_pressure">Tekanan ban tinggi</string>
-    <string name="notification_alert_high_temp">Suhu ban tinggi</string>
-    <string name="notification_alert_battery_low">Baterai sensor TPMS lemah</string>
-    <string name="notification_alert_pressure_drop">Tekanan turun cepat</string>
-    <string name="notification_alert_sensor_lost">Sensor TPMS tidak merespons</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">Tekanan: %1$s</string>
     <string name="alert_monitoring_title">Pemantauan tekanan ban tidak berjalan</string>
     <string name="alert_monitoring_text">Tidak ada data dari penerima TPMS — periksa dongle</string>
     <string name="notification_action_check">Periksa sekarang</string>
@@ -367,10 +359,6 @@
     <string name="alert_short_slow_leak">BOCOR HALUS</string>
     <string name="alert_short_hot_wheel">PANAS</string>
     <string name="alert_short_sensor_faulty">SENSOR?</string>
-    <string name="notification_alert_axle_gap">Tekanan lebih rendah dari roda lain di poros yang sama</string>
-    <string name="notification_alert_slow_leak">Ban kehilangan tekanan secara perlahan</string>
-    <string name="notification_alert_hot_wheel">Roda jauh lebih panas dari yang lain</string>
-    <string name="notification_alert_sensor_faulty">Sensor TPMS mengirim nilai yang salah</string>
     <string name="alert_card_axle_gap">Lebih rendah dari sisi lain</string>
     <string name="alert_card_slow_leak">Bocor halus</string>
     <string name="alert_card_hot_wheel">Roda panas</string>

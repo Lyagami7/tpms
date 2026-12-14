@@ -6,14 +6,6 @@
     <string name="notification_channel_status">Stato TPMS</string>
     <string name="notification_channel_alert">Avvisi TPMS</string>
     <string name="notification_service_running">Il monitoraggio TPMS è attivo</string>
-    <string name="notification_alert_low_pressure">Pressione pneumatico bassa</string>
-    <string name="notification_alert_high_pressure">Pressione pneumatico alta</string>
-    <string name="notification_alert_high_temp">Temperatura pneumatico alta</string>
-    <string name="notification_alert_battery_low">Batteria del sensore TPMS scarica</string>
-    <string name="notification_alert_pressure_drop">Perdita di pressione rapida</string>
-    <string name="notification_alert_sensor_lost">Il sensore TPMS non risponde</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">Pressione: %1$s</string>
     <string name="alert_monitoring_title">Il monitoraggio della pressione degli pneumatici non funziona</string>
     <string name="alert_monitoring_text">Nessun dato dal ricevitore TPMS — controlla il dongle</string>
     <string name="notification_action_check">Controlla</string>
@@ -371,10 +363,6 @@
     <string name="alert_short_slow_leak">PERDITA</string>
     <string name="alert_short_hot_wheel">CALDA</string>
     <string name="alert_short_sensor_faulty">SENSORE?</string>
-    <string name="notification_alert_axle_gap">Pressione più bassa dell’altra ruota dell’asse</string>
-    <string name="notification_alert_slow_leak">Lo pneumatico perde pressione lentamente</string>
-    <string name="notification_alert_hot_wheel">Ruota molto più calda delle altre</string>
-    <string name="notification_alert_sensor_faulty">Il sensore TPMS invia valori errati</string>
     <string name="alert_card_axle_gap">Più bassa dell’altro lato</string>
     <string name="alert_card_slow_leak">Perdita lenta</string>
     <string name="alert_card_hot_wheel">Ruota calda</string>

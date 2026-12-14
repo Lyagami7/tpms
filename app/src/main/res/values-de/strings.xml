@@ -6,14 +6,6 @@
     <string name="notification_channel_status">TPMS-Status</string>
     <string name="notification_channel_alert">TPMS-Warnungen</string>
     <string name="notification_service_running">TPMS-Überwachung ist aktiv</string>
-    <string name="notification_alert_low_pressure">Niedriger Reifendruck erkannt</string>
-    <string name="notification_alert_high_pressure">Hoher Reifendruck erkannt</string>
-    <string name="notification_alert_high_temp">Hohe Reifentemperatur erkannt</string>
-    <string name="notification_alert_battery_low">Batterie des TPMS-Sensors schwach</string>
-    <string name="notification_alert_pressure_drop">Schneller Druckverlust</string>
-    <string name="notification_alert_sensor_lost">TPMS-Sensor antwortet nicht</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">Druck: %1$s</string>
     <string name="alert_monitoring_title">Die Reifendrucküberwachung funktioniert nicht</string>
     <string name="alert_monitoring_text">Keine Daten vom TPMS-Empfänger — Dongle prüfen</string>
     <string name="notification_action_check">Jetzt prüfen</string>
@@ -369,10 +361,6 @@
     <string name="alert_short_slow_leak">SCHLEICHEND</string>
     <string name="alert_short_hot_wheel">HEISS</string>
     <string name="alert_short_sensor_faulty">SENSOR?</string>
-    <string name="notification_alert_axle_gap">Niedrigerer Druck als das andere Rad der Achse</string>
-    <string name="notification_alert_slow_leak">Reifen verliert langsam Druck</string>
-    <string name="notification_alert_hot_wheel">Rad viel heißer als die anderen</string>
-    <string name="notification_alert_sensor_faulty">TPMS-Sensor sendet falsche Werte</string>
     <string name="alert_card_axle_gap">Niedriger als die andere Seite</string>
     <string name="alert_card_slow_leak">Schleichender Druckverlust</string>
     <string name="alert_card_hot_wheel">Heißes Rad</string>

@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kover)
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -91,6 +92,11 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons)
     debugImplementation(libs.compose.ui.tooling)
+    // Leak hunting only, on demand (`./gradlew :app:installDebug -Pleakcanary`): a heap dump freezes the
+    // process for seconds, alert timers included, so the debug APK used in a car must not carry it.
+    if (project.hasProperty("leakcanary")) {
+        debugImplementation(libs.leakcanary)
+    }
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

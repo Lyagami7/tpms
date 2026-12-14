@@ -3,7 +3,9 @@ package com.tpms.app
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
+import android.os.StrictMode
 import com.tpms.app.data.diagnostics.SystemDiagnostics
 import com.tpms.app.data.settings.AppLocale
 import com.tpms.app.data.usb.UsbDebugLog
@@ -17,6 +19,7 @@ class TpmsApplication : Application() {
     @Inject lateinit var systemDiagnostics: SystemDiagnostics
 
     override fun onCreate() {
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) installStrictMode()
         super.onCreate()
         AppLocale.applyToResources(this)
         installGlobalExceptionHandler()
@@ -34,6 +37,30 @@ class TpmsApplication : Application() {
 
     /** Channel names follow the app language: re-creating a channel only renames it. */
     fun refreshNotificationChannels() = createNotificationChannels()
+
+    /**
+     * Debug builds only: logs main-thread disk / network access and leaked closables, receivers and
+     * activities. Log only, never crash — the service does short bounded DataStore reads on the main
+     * thread by design.
+     */
+    private fun installStrictMode() {
+        StrictMode.setThreadPolicy(
+            StrictMode.ThreadPolicy.Builder()
+                .detectDiskReads()
+                .detectDiskWrites()
+                .detectNetwork()
+                .penaltyLog()
+                .build()
+        )
+        StrictMode.setVmPolicy(
+            StrictMode.VmPolicy.Builder()
+                .detectLeakedClosableObjects()
+                .detectLeakedRegistrationObjects()
+                .detectActivityLeaks()
+                .penaltyLog()
+                .build()
+        )
+    }
 
     private fun installGlobalExceptionHandler() {
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()

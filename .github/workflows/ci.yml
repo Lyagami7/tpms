@@ -34,6 +34,19 @@ jobs:
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
+      - name: Coverage report
+        continue-on-error: true
+        run: ./gradlew :app:koverXmlReportDebug --stacktrace
+
+      - name: Upload coverage report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-debug
+          path: app/build/reports/kover/reportDebug.xml
+          if-no-files-found: ignore
+
       - name: Lint debug
         run: ./gradlew :app:lintDebug --stacktrace
 

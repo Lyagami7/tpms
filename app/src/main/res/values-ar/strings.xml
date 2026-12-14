@@ -6,14 +6,6 @@
     <string name="notification_channel_status">حالة TPMS</string>
     <string name="notification_channel_alert">تنبيهات TPMS</string>
     <string name="notification_service_running">مراقبة TPMS تعمل</string>
-    <string name="notification_alert_low_pressure">ضغط الإطار منخفض</string>
-    <string name="notification_alert_high_pressure">ضغط الإطار مرتفع</string>
-    <string name="notification_alert_high_temp">حرارة الإطار مرتفعة</string>
-    <string name="notification_alert_battery_low">بطارية حساس TPMS ضعيفة</string>
-    <string name="notification_alert_pressure_drop">فقدان سريع للضغط</string>
-    <string name="notification_alert_sensor_lost">حساس TPMS لا يستجيب</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">الضغط: %1$s</string>
     <string name="alert_monitoring_title">مراقبة ضغط الإطارات لا تعمل</string>
     <string name="alert_monitoring_text">لا توجد بيانات من مستقبل TPMS — افحص الدونجل</string>
     <string name="notification_action_check">افحص الآن</string>
@@ -377,10 +369,6 @@
     <string name="alert_short_slow_leak">تسرب بطيء</string>
     <string name="alert_short_hot_wheel">ساخنة</string>
     <string name="alert_short_sensor_faulty">الحساس؟</string>
-    <string name="notification_alert_axle_gap">ضغط أقل من العجلة الأخرى على المحور</string>
-    <string name="notification_alert_slow_leak">الإطار يفقد الضغط ببطء</string>
-    <string name="notification_alert_hot_wheel">العجلة أسخن بكثير من غيرها</string>
-    <string name="notification_alert_sensor_faulty">حساس TPMS يرسل قيمًا خاطئة</string>
     <string name="alert_card_axle_gap">أقل من الجهة الأخرى</string>
     <string name="alert_card_slow_leak">تسرب بطيء</string>
     <string name="alert_card_hot_wheel">عجلة ساخنة</string>

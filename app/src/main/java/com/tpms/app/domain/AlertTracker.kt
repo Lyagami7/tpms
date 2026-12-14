@@ -23,9 +23,6 @@ class AlertTracker {
         )
     }
 
-    /** [id]'s memory, for the cross-wheel checks; empty when it has none. */
-    fun memoryOf(id: String): AlertMemory = synchronized(this) { memories[id] ?: AlertMemory() }
-
     fun retain(ids: Set<String>): Unit = synchronized(this) { memories.keys.retainAll(ids) }
 
     fun clear(): Unit = synchronized(this) { memories.clear() }

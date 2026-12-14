@@ -26,6 +26,10 @@ fun PressureUnit.localizedLabel(): String = when (this) {
     PressureUnit.BAR -> stringResource(R.string.unit_bar)
 }
 
+/** [kpa] in this unit with its localized label: «2.3 бар». The caller handles a non-finite value. */
+@Composable
+fun PressureUnit.localizedPressure(kpa: Float): String = "${formatFromKpa(kpa)} ${localizedLabel()}"
+
 fun UsbFault.label(context: Context): String = context.getString(labelRes())
 
 @Composable
@@ -48,20 +52,6 @@ fun AlertType.shortLabel(context: Context): String = when (this) {
     AlertType.SLOW_LEAK -> context.getString(R.string.alert_short_slow_leak)
     AlertType.HOT_WHEEL -> context.getString(R.string.alert_short_hot_wheel)
     AlertType.SENSOR_FAULTY -> context.getString(R.string.alert_short_sensor_faulty)
-}
-
-/** Full sentence for the per-wheel alert notification. */
-fun AlertType.notificationText(context: Context): String = when (this) {
-    AlertType.LOW_PRESSURE -> context.getString(R.string.notification_alert_low_pressure)
-    AlertType.HIGH_PRESSURE -> context.getString(R.string.notification_alert_high_pressure)
-    AlertType.SENSOR_LOST -> context.getString(R.string.notification_alert_sensor_lost)
-    AlertType.HIGH_TEMP -> context.getString(R.string.notification_alert_high_temp)
-    AlertType.BATTERY_LOW -> context.getString(R.string.notification_alert_battery_low)
-    AlertType.PRESSURE_DROP -> context.getString(R.string.notification_alert_pressure_drop)
-    AlertType.AXLE_GAP -> context.getString(R.string.notification_alert_axle_gap)
-    AlertType.SLOW_LEAK -> context.getString(R.string.notification_alert_slow_leak)
-    AlertType.HOT_WHEEL -> context.getString(R.string.notification_alert_hot_wheel)
-    AlertType.SENSOR_FAULTY -> context.getString(R.string.notification_alert_sensor_faulty)
 }
 
 @Composable

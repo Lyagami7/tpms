@@ -40,6 +40,7 @@ import com.tpms.app.startup.HeadUnitSupport
 import com.tpms.app.startup.SetupStatus
 import com.tpms.app.startup.SetupStatusProvider
 import com.tpms.app.ui.changeAppLanguage
+import com.tpms.app.ui.localizedLabel
 import com.tpms.app.ui.wheelPositionLabel
 import com.tpms.app.ui.widget.TpmsWidgetHelper
 import com.tpms.app.ui.widget.WidgetPinResult
@@ -234,18 +235,12 @@ class SettingsViewModel @Inject constructor(
         _message.value = context.getString(
             R.string.settings_calibrate_done,
             unit.formatFromKpa(target),
-            context.getString(unitLabelRes(unit))
+            unit.localizedLabel(context)
         )
     }
 
     fun dismissCalibration() {
         _calibrationProposalKpa.value = null
-    }
-
-    private fun unitLabelRes(unit: PressureUnit): Int = when (unit) {
-        PressureUnit.PSI -> R.string.unit_psi
-        PressureUnit.KPA -> R.string.unit_kpa
-        PressureUnit.BAR -> R.string.unit_bar
     }
 
     // --- Sensors ---
@@ -421,7 +416,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun stepHighTemp(up: Boolean) {
-        val next = (_highTemp.value + if (up) HIGH_TEMP_STEP else -HIGH_TEMP_STEP).coerceIn(SettingsLimits.HIGH_TEMP_MIN_C, SettingsLimits.HIGH_TEMP_MAX_C)
+        val next = (_highTemp.value + if (up) SettingsLimits.HIGH_TEMP_STEP_C else -SettingsLimits.HIGH_TEMP_STEP_C).coerceIn(SettingsLimits.HIGH_TEMP_MIN_C, SettingsLimits.HIGH_TEMP_MAX_C)
         _highTemp.value = next
         viewModelScope.launch { settingsStore.setHighTempCelsius(next) }
     }
@@ -431,12 +426,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun stepStaleFrameTimeout(up: Boolean) {
-        val next = (staleFrameTimeoutSec.value + if (up) 10 else -10).coerceIn((SettingsLimits.STALE_FRAME_MIN_MS / 1000).toInt(), (SettingsLimits.STALE_FRAME_MAX_MS / 1000).toInt())
+        val step = (SettingsLimits.STALE_FRAME_STEP_MS / 1000).toInt()
+        val next = (staleFrameTimeoutSec.value + if (up) step else -step).coerceIn((SettingsLimits.STALE_FRAME_MIN_MS / 1000).toInt(), (SettingsLimits.STALE_FRAME_MAX_MS / 1000).toInt())
         viewModelScope.launch { settingsStore.setStaleFrameTimeoutMs(next * 1000L) }
     }
 
     fun stepMinLiveWheelPressure(up: Boolean) {
-        val next = (minLiveWheelPressure.value + if (up) 10f else -10f).coerceIn(SettingsLimits.MIN_LIVE_WHEEL_MIN_KPA, SettingsLimits.MIN_LIVE_WHEEL_MAX_KPA)
+        val next = (minLiveWheelPressure.value + if (up) SettingsLimits.MIN_LIVE_WHEEL_STEP_KPA else -SettingsLimits.MIN_LIVE_WHEEL_STEP_KPA).coerceIn(SettingsLimits.MIN_LIVE_WHEEL_MIN_KPA, SettingsLimits.MIN_LIVE_WHEEL_MAX_KPA)
         viewModelScope.launch { settingsStore.setMinLiveWheelPressureKpa(next) }
     }
 
@@ -513,6 +509,5 @@ class SettingsViewModel @Inject constructor(
 
     private companion object {
         const val SERVICE_UNLOCK_TAPS = 7
-        const val HIGH_TEMP_STEP = 5f
     }
 }

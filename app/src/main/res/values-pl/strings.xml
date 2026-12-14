@@ -6,14 +6,6 @@
     <string name="notification_channel_status">Stan TPMS</string>
     <string name="notification_channel_alert">Alerty TPMS</string>
     <string name="notification_service_running">Monitorowanie TPMS jest aktywne</string>
-    <string name="notification_alert_low_pressure">Niskie ciśnienie w oponie</string>
-    <string name="notification_alert_high_pressure">Wysokie ciśnienie w oponie</string>
-    <string name="notification_alert_high_temp">Wysoka temperatura opony</string>
-    <string name="notification_alert_battery_low">Słaba bateria czujnika TPMS</string>
-    <string name="notification_alert_pressure_drop">Szybki spadek ciśnienia</string>
-    <string name="notification_alert_sensor_lost">Czujnik TPMS nie odpowiada</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">Ciśnienie: %1$s</string>
     <string name="alert_monitoring_title">Monitorowanie ciśnienia w oponach nie działa</string>
     <string name="alert_monitoring_text">Brak danych z odbiornika TPMS — sprawdź dongle</string>
     <string name="notification_action_check">Sprawdź</string>
@@ -373,10 +365,6 @@
     <string name="alert_short_slow_leak">UCHODZI</string>
     <string name="alert_short_hot_wheel">GORĄCE</string>
     <string name="alert_short_sensor_faulty">CZUJNIK?</string>
-    <string name="notification_alert_axle_gap">Ciśnienie niższe niż w drugim kole osi</string>
-    <string name="notification_alert_slow_leak">Opona powoli traci ciśnienie</string>
-    <string name="notification_alert_hot_wheel">Koło znacznie cieplejsze od pozostałych</string>
-    <string name="notification_alert_sensor_faulty">Czujnik TPMS wysyła błędne wartości</string>
     <string name="alert_card_axle_gap">Niższe niż po drugiej stronie</string>
     <string name="alert_card_slow_leak">Powolny ubytek</string>
     <string name="alert_card_hot_wheel">Gorące koło</string>

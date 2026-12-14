@@ -14,7 +14,6 @@ import com.tpms.app.domain.PressureTemperature
 import com.tpms.app.domain.WheelLayout
 import com.tpms.app.domain.model.AlertLevel
 import com.tpms.app.domain.model.AlertType
-import com.tpms.app.domain.model.TireSensor
 import com.tpms.app.ui.adviceRes
 import com.tpms.app.ui.cardLabel
 import com.tpms.app.ui.localizedLabel
@@ -196,7 +195,7 @@ class AlertCoordinator @Inject constructor(
         val now = System.currentTimeMillis()
         val wheels = repository.wheels.value
         val input = AlertPresentation.Input(
-            wheels = wheels.values.mapNotNull { sensor -> sensor.toWheelAlert() },
+            wheels = wheels.values.mapNotNull(AlertPresentation::wheelAlertOf),
             live = repository.connectionSnapshot().hasLiveSession,
             monitoringBlind = monitoringBlind,
             screenOn = powerManager?.isInteractive ?: true,
@@ -271,14 +270,6 @@ class AlertCoordinator @Inject constructor(
         if (encoded == persisted) return
         persisted = encoded
         heartbeatStore.recordAlertPresentationAsync(encoded)
-    }
-
-    private fun TireSensor.toWheelAlert(): AlertPresentation.WheelAlert? {
-        val type = alertType ?: return null
-        // BATTERY_LOW stays on screen only (no window, no signal).
-        if (type == AlertType.BATTERY_LOW) return null
-        // The spare: a line in the banner, no signal.
-        return AlertPresentation.WheelAlert(id, type, alertLevel ?: AlertLevel.ATTENTION, pressureKpa, quiet = WheelLayout.isSpare(this))
     }
 
     /**

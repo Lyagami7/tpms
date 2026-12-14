@@ -6,14 +6,6 @@
     <string name="notification_channel_status">TPMS 状态</string>
     <string name="notification_channel_alert">TPMS 警报</string>
     <string name="notification_service_running">TPMS 监测运行中</string>
-    <string name="notification_alert_low_pressure">轮胎气压过低</string>
-    <string name="notification_alert_high_pressure">轮胎气压过高</string>
-    <string name="notification_alert_high_temp">轮胎温度过高</string>
-    <string name="notification_alert_battery_low">TPMS 传感器电量低</string>
-    <string name="notification_alert_pressure_drop">气压快速下降</string>
-    <string name="notification_alert_sensor_lost">TPMS 传感器无响应</string>
-    <string name="notification_alert_title_format">%1$s · %2$s</string>
-    <string name="notification_alert_pressure_format">气压：%1$s</string>
     <string name="alert_monitoring_title">胎压监测未在工作</string>
     <string name="alert_monitoring_text">未收到 TPMS 接收器的数据 — 请检查接收器</string>
     <string name="notification_action_check">立即检查</string>
@@ -367,10 +359,6 @@
     <string name="alert_short_slow_leak">慢漏气</string>
     <string name="alert_short_hot_wheel">过热</string>
     <string name="alert_short_sensor_faulty">传感器?</string>
-    <string name="notification_alert_axle_gap">气压低于同轴另一侧车轮</string>
-    <string name="notification_alert_slow_leak">轮胎缓慢漏气</string>
-    <string name="notification_alert_hot_wheel">该车轮温度明显高于其他车轮</string>
-    <string name="notification_alert_sensor_faulty">TPMS 传感器发送错误数值</string>
     <string name="alert_card_axle_gap">低于另一侧</string>
     <string name="alert_card_slow_leak">缓慢漏气</string>
     <string name="alert_card_hot_wheel">车轮过热</string>

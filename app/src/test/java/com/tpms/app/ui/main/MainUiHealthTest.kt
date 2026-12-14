@@ -12,7 +12,7 @@ class MainUiHealthTest {
     @Test
     fun firstMissingWheelLabel_returnsFirstEmptySlot() {
         val state = MainUiState(
-            tpmsState = TpmsState.Connected(emptyList(), System.currentTimeMillis()),
+            tpmsState = TpmsState.Connected(emptyList(), T0),
             wheelSlots = listOf(sampleSensor(), null, null, null),
             wheelSlotLabels = listOf("FL", "FR", "RL", "RR")
         )
@@ -52,6 +52,11 @@ class MainUiHealthTest {
             temperatureCelsius = 25f,
             batteryPercent = 90,
             alertType = alertType,
-            timestamp = System.currentTimeMillis()
+            timestamp = T0
         )
+
+    private companion object {
+        /** Any fixed time: nothing here depends on the clock. */
+        const val T0 = 1_700_000_000_000L
+    }
 }

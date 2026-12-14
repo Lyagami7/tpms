@@ -16,7 +16,7 @@ import javax.inject.Singleton
  * [MonitoringHealthPolicy.nextBlind] — known wheels without live data for
  * [MonitoringHealthPolicy.DISCONNECT_ALERT_MS] with the screen on, counted from the later of the
  * spell's start and the last SCREEN_ON — and reports whether it is due. [AlertCoordinator] presents
- * it as a fault. Called from the service's UI refresh (IO thread) and SCREEN_ON.
+ * it as attention. Called from the service's UI refresh (IO thread) and SCREEN_ON.
  */
 @Singleton
 class MonitoringHealthNotifier @Inject constructor(
@@ -38,8 +38,8 @@ class MonitoringHealthNotifier @Inject constructor(
     @Synchronized
     fun evaluate(blind: Boolean, now: Long = System.currentTimeMillis()): Boolean {
         val screenOn = powerManager?.isInteractive ?: true
-        state = MonitoringHealthPolicy.nextBlind(state, blind, screenOn, screenOnAtMs, now).second
-        return state.notified
+        state = MonitoringHealthPolicy.nextBlind(state, blind, screenOn, screenOnAtMs, now)
+        return state.due
     }
 
     /** Monitoring stopped: forget the spell; removes notifications of older versions. */

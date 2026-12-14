@@ -33,31 +33,26 @@ class MonitoringHealthPolicyTest {
     }
 
     @Test
-    fun nextBlind_postsOnceAfterDelay_thenCancelsWhenLive() {
-        var state = MonitoringHealthPolicy.BlindState()
+    fun nextBlind_dueOnceAfterDelay_thenEndsWhenLive() {
         val t0 = 1_000_000L
-        var step = MonitoringHealthPolicy.nextBlind(state, blind = true, screenOn = true, screenOnAtMs = 0L, now = t0)
-        assertEquals(MonitoringHealthPolicy.BlindAction.NONE, step.first)
-        state = step.second
-        step = MonitoringHealthPolicy.nextBlind(state, true, true, 0L, t0 + delay)
-        assertEquals(MonitoringHealthPolicy.BlindAction.POST, step.first)
-        state = step.second
-        step = MonitoringHealthPolicy.nextBlind(state, true, true, 0L, t0 + 2 * delay)
-        assertEquals(MonitoringHealthPolicy.BlindAction.NONE, step.first)
-        state = step.second
-        step = MonitoringHealthPolicy.nextBlind(state, false, true, 0L, t0 + 3 * delay)
-        assertEquals(MonitoringHealthPolicy.BlindAction.CANCEL, step.first)
-        assertEquals(MonitoringHealthPolicy.BlindState(), step.second)
+        var state = MonitoringHealthPolicy.nextBlind(MonitoringHealthPolicy.BlindState(), blind = true, screenOn = true, screenOnAtMs = 0L, now = t0)
+        assertFalse(state.due)
+        state = MonitoringHealthPolicy.nextBlind(state, true, true, 0L, t0 + delay)
+        assertTrue(state.due)
+        state = MonitoringHealthPolicy.nextBlind(state, true, true, 0L, t0 + 2 * delay)
+        assertTrue(state.due)
+        state = MonitoringHealthPolicy.nextBlind(state, false, true, 0L, t0 + 3 * delay)
+        assertEquals(MonitoringHealthPolicy.BlindState(), state)
     }
 
     @Test
-    fun nextBlind_silentWithScreenOff_andCountsFromScreenOn() {
+    fun nextBlind_notDueWithScreenOff_andCountsFromScreenOn() {
         val t0 = 1_000_000L
-        var state = MonitoringHealthPolicy.nextBlind(MonitoringHealthPolicy.BlindState(), true, false, 0L, t0).second
-        assertEquals(MonitoringHealthPolicy.BlindAction.NONE, MonitoringHealthPolicy.nextBlind(state, true, false, 0L, t0 + 10 * delay).first)
+        var state = MonitoringHealthPolicy.nextBlind(MonitoringHealthPolicy.BlindState(), true, false, 0L, t0)
+        assertFalse(MonitoringHealthPolicy.nextBlind(state, true, false, 0L, t0 + 10 * delay).due)
         val screenOn = t0 + 10 * delay
-        state = MonitoringHealthPolicy.nextBlind(state, true, true, screenOn, screenOn + 1).second
-        assertEquals(MonitoringHealthPolicy.BlindAction.NONE, MonitoringHealthPolicy.nextBlind(state, true, true, screenOn, screenOn + delay - 1).first)
-        assertEquals(MonitoringHealthPolicy.BlindAction.POST, MonitoringHealthPolicy.nextBlind(state, true, true, screenOn, screenOn + delay).first)
+        state = MonitoringHealthPolicy.nextBlind(state, true, true, screenOn, screenOn + 1)
+        assertFalse(MonitoringHealthPolicy.nextBlind(state, true, true, screenOn, screenOn + delay - 1).due)
+        assertTrue(MonitoringHealthPolicy.nextBlind(state, true, true, screenOn, screenOn + delay).due)
     }
 }

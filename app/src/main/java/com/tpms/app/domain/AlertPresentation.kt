@@ -2,6 +2,7 @@ package com.tpms.app.domain
 
 import com.tpms.app.domain.model.AlertLevel
 import com.tpms.app.domain.model.AlertType
+import com.tpms.app.domain.model.TireSensor
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -63,6 +64,16 @@ object AlertPresentation {
         val pressureKpa: Float? = null,
         val quiet: Boolean = false
     )
+
+    /**
+     * [sensor]'s alert as presented, or null when it has none. BATTERY_LOW stays on the screen only
+     * (no window, no signal); the spare is a quiet line in the banner.
+     */
+    fun wheelAlertOf(sensor: TireSensor): WheelAlert? {
+        val type = sensor.alertType ?: return null
+        if (type == AlertType.BATTERY_LOW) return null
+        return WheelAlert(sensor.id, type, sensor.alertLevel ?: AlertLevel.ATTENTION, sensor.pressureKpa, quiet = WheelLayout.isSpare(sensor))
+    }
 
     data class Input(
         val wheels: List<WheelAlert>,
