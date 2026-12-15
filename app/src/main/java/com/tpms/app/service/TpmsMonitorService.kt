@@ -1,8 +1,6 @@
 package com.tpms.app.service
 
 import android.app.Notification
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -10,19 +8,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.hardware.usb.UsbDevice
 import android.os.Build
 import android.os.IBinder
-import android.os.Handler
-import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.tpms.app.R
-import com.tpms.app.TpmsApplication
 import com.tpms.app.data.diagnostics.ServiceHealth
 import com.tpms.app.data.persistence.ServiceHeartbeatStore
 import com.tpms.app.data.repository.TpmsRepository
@@ -30,12 +24,11 @@ import com.tpms.app.data.settings.AppLocale
 import com.tpms.app.data.settings.SettingsStore
 import com.tpms.app.data.usb.DongleSession
 import com.tpms.app.data.usb.UsbDebugLog
-import com.tpms.app.domain.MonitoringHealthPolicy
 import com.tpms.app.domain.PreviousRun
 import com.tpms.app.domain.RecoveryAction
 import com.tpms.app.domain.RecoveryDecision
 import com.tpms.app.domain.RecoveryState
-import com.tpms.app.domain.RepostGate
+import com.tpms.app.domain.SearchBackoff
 import com.tpms.app.domain.SessionOutcome
 import com.tpms.app.domain.SessionRecoveryPolicy
 import com.tpms.app.domain.SleepKillDetector
@@ -46,32 +39,18 @@ import com.tpms.app.domain.WakeAction
 import com.tpms.app.domain.WakeDecision
 import com.tpms.app.domain.WakeSession
 import com.tpms.app.domain.model.TpmsState
-import com.tpms.app.ui.label
-import com.tpms.app.ui.main.MainActivity
-import com.tpms.app.ui.widget.TpmsWidget
-import com.tpms.app.ui.widget.WidgetRemoteViews
-import com.tpms.app.ui.widget.WidgetSnapshot
 import com.tpms.app.ui.widget.WidgetSnapshotBuilder
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -90,7 +69,6 @@ class TpmsMonitorService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sessionJob: Job? = null
-    private var uiJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var intentionalStop = false
 
@@ -100,42 +78,25 @@ class TpmsMonitorService : Service() {
      */
     @Volatile private var destroyed = false
     private var foregroundRefused = false
-    private var lastHeartbeatAtMs = 0L
 
-    /** Skips pushing an unchanged snapshot to the widgets; UI job only, see [updateWidget]. */
-    private val widgetGate = RepostGate<WidgetSnapshot>(WIDGET_REPUSH_MS)
+    /** Wakes of the session loop's search wait and recovery pauses. */
+    private val wakeSignals = WakeSignals()
 
-    /**
-     * Set on the main thread by [onConfigurationChanged] and by a start with [EXTRA_WIDGETS_DRAWN],
-     * taken by the UI job, which alone touches [widgetGate]: the gate stays single-threaded, and a
-     * request landing during a push is not lost (the flag is still set for the next refresh).
-     */
-    private val widgetRedrawRequested = AtomicBoolean(false)
-
-    /** Skips re-posting a persistent notification that would look the same; main thread only. */
-    private val notificationGate = RepostGate<PersistentNotificationContent>(NOTIFICATION_REPOST_MS)
-    private val mainHandler = Handler(Looper.getMainLooper())
-
-    /**
-     * Wake counters, bumped before [wakeBell] rings. A wait honours only bumps newer than a snapshot
-     * the loop takes before the work the wait follows: the search wait from the top of the no-dongle
-     * iteration (before findDongle), the post-session wait from the moment the session ended. So a
-     * wake sent while a session was live does not cut the next wait short, but one sent during the
-     * search, the open or the session cleanup is not lost.
-     * - [searchWakes]: every wake (user start, CHECK_NOW, SCREEN_ON, attach, permission) — cuts
-     *   the no-dongle search wait.
-     * - [pauseBreaks]: only wakes that reset recovery (SCREEN_ON, attach, permission) — may also
-     *   cut a recovery pause (the reopen delay, incl. the 30 s silent-dongle pause).
-     */
-    private val searchWakes = AtomicLong()
-    private val pauseBreaks = AtomicLong()
-    private val wakeBell = Channel<Unit>(Channel.CONFLATED)
-
-    /** Forces an immediate UI/widget/notification refresh. */
-    private val uiRefresh = Channel<Unit>(Channel.CONFLATED)
-
-    /** Set by a wake; the session loop drops its search backoff back to the minimum. */
-    private val searchIntervalReset = AtomicBoolean(false)
+    /** Widgets, floating panel, persistent notification, heartbeat; built after injection. */
+    private val outputs by lazy {
+        ServiceOutputs(
+            context = this,
+            scope = serviceScope,
+            repository = repository,
+            widgetSnapshotBuilder = widgetSnapshotBuilder,
+            settingsStore = settingsStore,
+            floatingOverlayController = floatingOverlayController,
+            heartbeatStore = heartbeatStore,
+            monitoringHealthNotifier = monitoringHealthNotifier,
+            alertCoordinator = alertCoordinator,
+            isDestroyed = { destroyed }
+        )
+    }
 
     private val suspendDetector = SuspendDetector({ SystemClock.elapsedRealtime() - SystemClock.uptimeMillis() })
 
@@ -180,16 +141,10 @@ class TpmsMonitorService : Service() {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
-    /**
-     * Orientation, density, night mode or language change what the same snapshot draws (car widget
-     * size and bitmap, captions from resources, notification texts): redraw the widgets and re-post
-     * the notification once, even if the snapshot is unchanged.
-     */
+    /** Orientation, density, night mode or language: see [ServiceOutputs.onConfigurationChanged]. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        widgetRedrawRequested.set(true)
-        notificationGate.forget()
-        uiRefresh.trySend(Unit)
+        outputs.onConfigurationChanged()
     }
 
     override fun onCreate() {
@@ -242,14 +197,13 @@ class TpmsMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Every start may come from startForegroundService(): promote before anything else.
-        if (!promoteToForeground(buildPersistentNotification())) {
+        if (!promoteToForeground(outputs.foregroundNotification())) {
             foregroundRefused = true
             stopSelf(startId)
             return START_NOT_STICKY
         }
         foregroundRefused = false
-        // startForeground posted its own content: the next refresh must not be skipped against an older key.
-        notificationGate.forget()
+        outputs.onForegroundPosted()
 
         when (intent?.action) {
             // From an attention notification: banners and signals of attention stop for 30 min.
@@ -264,31 +218,11 @@ class TpmsMonitorService : Service() {
             ACTION_CHECK_NOW -> {
                 // A manual check / settings change only wakes the search; attach also resets recovery.
                 if (intent.getBooleanExtra(EXTRA_DEVICE_ATTACHED, false)) onHeadUnitWake() else wakeSearch()
-                uiRefresh.trySend(Unit)
+                outputs.requestRefresh()
             }
             ACTION_RECONNECT_USB -> reconnectUsb()
             ACTION_USB_DETACHED -> onUsbDetached(intent.getStringExtra(EXTRA_DEVICE_NAME))
-            else -> {
-                ServiceStoppedNotifier.dismiss(this)
-                // Present current alerts by the persisted state (live data only: no re-ring after a restart).
-                runCatching { alertCoordinator.update() }
-                    .onFailure { debugLog.exception("Service", it, "alert resync") }
-                BootStartScheduler.cancel(this)
-                ServiceLivenessScheduler.schedule(this)
-                // Re-post the USB permission notification if still needed (dismissed on the last stop,
-                // or notifications allowed since); a plain start comes with every app resume.
-                runCatching { usbPermissionRequester.resyncNotification() }
-                    .onFailure { debugLog.exception("Service", it, "permission notification resync") }
-                // App / FrontApp / widget tap: wake the search, but keep recovery and any running
-                // recovery pause (like a manual check). Periodic starts (START_STICKY, boot,
-                // liveness alarm, widget refresh) don't wake anything.
-                if (intent?.getBooleanExtra(EXTRA_USER_START, false) == true) wakeSearch()
-                // A widget provider drew its widgets itself: the widget gate no longer matches them.
-                if (intent?.getBooleanExtra(EXTRA_WIDGETS_DRAWN, false) == true) {
-                    widgetRedrawRequested.set(true)
-                    uiRefresh.trySend(Unit)
-                }
-            }
+            else -> onPlainStart(intent)
         }
 
         ensureMonitoring()
@@ -297,9 +231,29 @@ class TpmsMonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** A start without a known action: app, FrontApp, widget, boot, START_STICKY or the liveness alarm. */
+    private fun onPlainStart(intent: Intent?) {
+        ServiceStoppedNotifier.dismiss(this)
+        // Present current alerts by the persisted state (live data only: no re-ring after a restart).
+        runCatching { alertCoordinator.update() }
+            .onFailure { debugLog.exception("Service", it, "alert resync") }
+        BootStartScheduler.cancel(this)
+        ServiceLivenessScheduler.schedule(this)
+        // Re-post the USB permission notification if still needed (dismissed on the last stop,
+        // or notifications allowed since); a plain start comes with every app resume.
+        runCatching { usbPermissionRequester.resyncNotification() }
+            .onFailure { debugLog.exception("Service", it, "permission notification resync") }
+        // App / FrontApp / widget tap: wake the search, but keep recovery and any running
+        // recovery pause (like a manual check). Periodic starts (START_STICKY, boot,
+        // liveness alarm, widget refresh) don't wake anything.
+        if (intent?.getBooleanExtra(EXTRA_USER_START, false) == true) wakeSearch()
+        // A widget provider drew its widgets itself: the widget gate no longer matches them.
+        if (intent?.getBooleanExtra(EXTRA_WIDGETS_DRAWN, false) == true) outputs.requestWidgetRedraw()
+    }
+
     private fun ensureMonitoring() {
         if (sessionJob?.isActive != true) startSessionLoop()
-        if (uiJob?.isActive != true) startUiUpdates()
+        outputs.ensureRunning()
     }
 
     /** False when the system refuses a foreground start (API 31+ background-start restrictions). */
@@ -309,19 +263,19 @@ class TpmsMonitorService : Service() {
                 // connectedDevice only: on Android 15+ a dataSync service is limited to 6 h a day
                 // (onTimeout, then the process is killed), and a USB dongle is a connected device.
                 startForeground(
-                    NOTIF_ID,
+                    PersistentNotificationFactory.NOTIFICATION_ID,
                     notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
                 )
             }
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
                 startForeground(
-                    NOTIF_ID,
+                    PersistentNotificationFactory.NOTIFICATION_ID,
                     notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
                 )
             }
-            else -> startForeground(NOTIF_ID, notification)
+            else -> startForeground(PersistentNotificationFactory.NOTIFICATION_ID, notification)
         }
         true
     } catch (e: IllegalStateException) {
@@ -342,8 +296,7 @@ class TpmsMonitorService : Service() {
         destroyed = true
         sessionJob?.cancel()
         sessionJob = null
-        uiJob?.cancel()
-        uiJob = null
+        outputs.stop()
         repository.activeSession()?.let { session ->
             // Stopping the reader may wait on thread joins; keep it off the main thread.
             Thread({ repository.closeSession(session, "service stopped", keepSensors = false) }, "tpms-usb-close")
@@ -385,10 +338,10 @@ class TpmsMonitorService : Service() {
     private fun startSessionLoop() {
         sessionJob?.cancel()
         sessionJob = serviceScope.launch {
-            var searchIntervalMs = SEARCH_MIN_INTERVAL_MS
+            val backoff = SearchBackoff()
             while (isActive) {
                 // Before the search: a wake during findDongle/openSession must still cut the wait.
-                val searchSince = searchWakes.get()
+                val searchSince = wakeSignals.mark(WakeSignals.Kind.SEARCH)
                 val dongle = repository.findDongle()
                 // Without permission: asked once per dongle appearance, NO_PERMISSION + notification.
                 runCatchingCancellable { usbPermissionRequester.onDongleScanned(dongle) }
@@ -399,66 +352,77 @@ class TpmsMonitorService : Service() {
                     runCatching { usbPermissionRequester.onMonitoringStopped() }
                     return@launch
                 }
-                val session = if (dongle != null && repository.hasUsbPermission(dongle)) {
-                    var abandoned: SessionOutcome? = null
-                    repository.openSession(dongle, onReaderStuck = { abandoned = it }) ?: run {
-                        abandoned?.let { onOpenAbandonedStuck(it) } ?: onOpenFailed()
-                        null
-                    }
-                } else {
-                    null
-                }
+                val session = dongle?.let { openIfPermitted(it) }
                 if (session == null) {
                     repository.updateState(TpmsState.Disconnected)
-                    awaitWake(searchIntervalMs, searchWakes, searchSince)
-                    searchIntervalMs = if (searchIntervalReset.getAndSet(false)) {
-                        SEARCH_MIN_INTERVAL_MS
-                    } else {
-                        (searchIntervalMs * 2).coerceAtMost(SEARCH_MAX_INTERVAL_MS)
-                    }
+                    wakeSignals.await(backoff.currentMs, searchSince)
+                    backoff.afterMiss(resetRequested = wakeSignals.consumeSearchReset())
                     continue
                 }
-                searchIntervalMs = SEARCH_MIN_INTERVAL_MS
-                searchIntervalReset.set(false)
+                backoff.reset()
+                wakeSignals.consumeSearchReset()
 
-                var consumed = false
-                val reason = try {
-                    repository.consume(session) {
-                        keepCpuAwake()
-                        if (session.hasReceivedBytes) onBytes()
-                    }.also { consumed = true }
-                } finally {
-                    // Cancelled or failed: the cleanup below is skipped, so close here (onDestroy closes
-                    // only the session it sees, and this one may have opened after that; closing twice is
-                    // harmless). Wheels are wiped only when the service is really stopping.
-                    if (!consumed) {
-                        repository.closeSession(
-                            session,
-                            if (destroyed) "service stopped" else "consumer ended",
-                            keepSensors = !destroyed
-                        )
-                    }
-                }
-                // The session is over: wakes from here on (during cleanup) may cut the pause.
-                val pauseSince = pauseBreaks.get()
-                val stopped = repository.closeSession(session, reason)
-                if (!stopped) serviceHealth.recordError("reader stuck after: $reason")
-                val closedByWake = wakeClosedSession === session
-                if (closedByWake) wakeClosedSession = null
-                val outcome = SessionOutcome(
-                    receivedBytes = session.hasReceivedBytes,
-                    readerStopped = stopped,
-                    closedByWake = closedByWake
-                )
-                val decision = applyRecoveryPolicy("reader stuck after: $reason") { state, lastRestartAtMs, now ->
-                    SessionRecoveryPolicy.afterSession(outcome, state, lastRestartAtMs, now)
-                }
-                when (val action = decision.action) {
-                    RecoveryAction.RestartProcess -> Unit
-                    is RecoveryAction.Reopen -> awaitWake(action.delayMs, pauseBreaks, pauseSince)
-                    null -> awaitWake(SessionRecoveryPolicy.REOPEN_DELAY_MS, pauseBreaks, pauseSince)
-                }
+                val reason = consumeUntilEnd(session)
+                endSessionAndPause(session, reason)
             }
+        }
+    }
+
+    /** Opens [dongle] if this app may use it; null when it may not or the open failed (recovery applied). */
+    private suspend fun openIfPermitted(dongle: UsbDevice): DongleSession? {
+        if (!repository.hasUsbPermission(dongle)) return null
+        var abandoned: SessionOutcome? = null
+        return repository.openSession(dongle, onReaderStuck = { abandoned = it }) ?: run {
+            abandoned?.let { onOpenAbandonedStuck(it) } ?: onOpenFailed()
+            null
+        }
+    }
+
+    /** Consumes [session] until it dies; returns why it ended. */
+    private suspend fun consumeUntilEnd(session: DongleSession): String {
+        var consumed = false
+        return try {
+            repository.consume(session) {
+                keepCpuAwake()
+                if (session.hasReceivedBytes) onBytes()
+            }.also { consumed = true }
+        } finally {
+            // Cancelled or failed: the cleanup in endSessionAndPause is skipped, so close here
+            // (onDestroy closes only the session it sees, and this one may have opened after that;
+            // closing twice is harmless). Wheels are wiped only when the service is really stopping.
+            if (!consumed) {
+                repository.closeSession(
+                    session,
+                    if (destroyed) "service stopped" else "consumer ended",
+                    keepSensors = !destroyed
+                )
+            }
+        }
+    }
+
+    /**
+     * Closes the ended [session], applies the recovery policy to how it ended, and waits for the
+     * reopen (or returns at once when the process is being restarted).
+     */
+    private suspend fun endSessionAndPause(session: DongleSession, reason: String) {
+        // The session is over: wakes from here on (during cleanup) may cut the pause.
+        val pauseSince = wakeSignals.mark(WakeSignals.Kind.PAUSE)
+        val stopped = repository.closeSession(session, reason)
+        if (!stopped) serviceHealth.recordError("reader stuck after: $reason")
+        val closedByWake = wakeClosedSession === session
+        if (closedByWake) wakeClosedSession = null
+        val outcome = SessionOutcome(
+            receivedBytes = session.hasReceivedBytes,
+            readerStopped = stopped,
+            closedByWake = closedByWake
+        )
+        val decision = applyRecoveryPolicy("reader stuck after: $reason") { state, lastRestartAtMs, now ->
+            SessionRecoveryPolicy.afterSession(outcome, state, lastRestartAtMs, now)
+        }
+        when (val action = decision.action) {
+            RecoveryAction.RestartProcess -> Unit
+            is RecoveryAction.Reopen -> wakeSignals.await(action.delayMs, pauseSince)
+            null -> wakeSignals.await(SessionRecoveryPolicy.REOPEN_DELAY_MS, pauseSince)
         }
     }
 
@@ -542,16 +506,8 @@ class TpmsMonitorService : Service() {
         }
     }
 
-    /**
-     * Wakes the dongle search at minimum backoff. [breakPause] (only where recovery was reset:
-     * SCREEN_ON, attach, permission granted) also ends a running recovery pause.
-     */
-    private fun wakeSearch(breakPause: Boolean = false) {
-        searchIntervalReset.set(true)
-        searchWakes.incrementAndGet()
-        if (breakPause) pauseBreaks.incrementAndGet()
-        wakeBell.trySend(Unit)
-    }
+    /** See [WakeSignals.wake]. */
+    private fun wakeSearch(breakPause: Boolean = false) = wakeSignals.wake(breakPause)
 
     /**
      * Kills this process so a stuck reader thread and its connection go with it; START_STICKY
@@ -600,18 +556,6 @@ class TpmsMonitorService : Service() {
     private fun currentBootCount(): Int? =
         runCatching { Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT) }.getOrNull()
 
-    /**
-     * Waits [timeoutMs] or until [wakes] has moved past [since] (a snapshot the caller took before
-     * the work this wait follows); bumps up to [since] are stale and ignored. Returns at once if a
-     * bump already landed, or if [timeoutMs] is not positive.
-     */
-    private suspend fun awaitWake(timeoutMs: Long, wakes: AtomicLong, since: Long) {
-        wakeBell.tryReceive() // a stale ring; a bump after `since` is still seen by the check below
-        withTimeoutOrNull(timeoutMs) {
-            while (wakes.get() == since) wakeBell.receive()
-        }
-    }
-
     /** Debug / settings: close the session and reopen the dongle unconditionally (or search now if none). */
     private fun reconnectUsb() {
         val session = repository.activeSession()
@@ -638,190 +582,9 @@ class TpmsMonitorService : Service() {
         wakeLock?.acquire(WAKE_LOCK_HOLD_MS)
     }
 
-    private fun startUiUpdates() {
-        uiJob?.cancel()
-        uiJob = serviceScope.launch {
-            val ticker = flow {
-                while (true) {
-                    emit(Unit)
-                    delay(UI_TICK_MS)
-                }
-            }
-            merge(
-                repository.wheels.map { },
-                repository.state.map { },
-                repository.usbFault.map { },
-                ticker,
-                uiRefresh.receiveAsFlow()
-            )
-                .conflate()
-                .collect {
-                    refreshOutputs()
-                    delay(UI_MIN_INTERVAL_MS)
-                }
-        }
-    }
-
-    private suspend fun refreshOutputs() {
-        // One snapshot for the widgets, the floating panel and the notification.
-        // Cancellable: a plain runCatching would swallow the cancellation of the UI job.
-        val snapshot = runCatchingCancellable { widgetSnapshotBuilder.build(this) }.getOrNull()
-        if (snapshot != null) {
-            runCatchingCancellable { updateWidget(snapshot) }
-            runCatchingCancellable { updateFloatingOverlay(snapshot) }
-        }
-        runCatchingCancellable { evaluateMonitoringHealth() }
-        recordHeartbeatIfDue()
-        withContext(Dispatchers.Main) {
-            runCatching { refreshPersistentNotification(snapshot) }
-        }
-    }
-
-    private suspend fun recordHeartbeatIfDue() {
-        val now = System.currentTimeMillis()
-        if (now - lastHeartbeatAtMs < HEARTBEAT_INTERVAL_MS) return
-        lastHeartbeatAtMs = now
-        runCatchingCancellable { heartbeatStore.recordBeat() }
-    }
-
-    /**
-     * Re-posts the persistent notification when what it shows changed ([PersistentNotificationContent]
-     * with coarse ages), and at least every [NOTIFICATION_REPOST_MS]. Main thread.
-     */
-    private fun refreshPersistentNotification(snapshot: WidgetSnapshot?) {
-        val content = persistentNotificationContent(snapshot)
-        val now = SystemClock.elapsedRealtime()
-        if (!notificationGate.shouldPost(content, now)) return
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIF_ID, buildPersistentNotification(content))
-        notificationGate.posted(content, now)
-    }
-
-    private fun evaluateMonitoringHealth() {
-        val connection = repository.connectionSnapshot()
-        val blind = MonitoringHealthPolicy.isBlind(
-            hasWheels = connection.hasData,
-            hasLiveSession = connection.hasLiveSession,
-            streamingWithoutFrames = connection.protocol?.streamsContinuously == true &&
-                repository.isProtocolUnhealthy()
-        )
-        val due = monitoringHealthNotifier.evaluate(blind)
-        val reason = repository.usbFault.value?.label(this)
-        mainHandler.post { if (!destroyed) alertCoordinator.setMonitoringBlind(due, reason) }
-    }
-
-    /**
-     * Pushes [snapshot] to the home screen widgets when it differs from the last successful push
-     * (the car widget renders a bitmap and sends it to the launcher), after a configuration change,
-     * and at least every [WIDGET_REPUSH_MS] in case the launcher lost it. UI job only.
-     */
-    private fun updateWidget(snapshot: WidgetSnapshot) {
-        if (widgetRedrawRequested.getAndSet(false)) widgetGate.forget()
-        val now = SystemClock.elapsedRealtime()
-        if (!widgetGate.shouldPost(snapshot, now)) return
-        // Off the main thread, like TpmsWidgetUpdater.refreshWidgets: the car widget renders a bitmap.
-        val pushed = runCatching { TpmsWidget.pushUpdate(this@TpmsMonitorService, snapshot) }.getOrDefault(false)
-        // A failed push is retried on the next refresh.
-        if (pushed) widgetGate.posted(snapshot, now)
-    }
-
-    private suspend fun updateFloatingOverlay(snapshot: WidgetSnapshot) {
-        if (!settingsStore.floatingOverlayEnabled.value) {
-            withContext(Dispatchers.Main) { floatingOverlayController.hide(this@TpmsMonitorService) }
-            return
-        }
-        withContext(Dispatchers.Main) {
-            floatingOverlayController.showOrUpdate(
-                this@TpmsMonitorService,
-                snapshot,
-                settingsStore.floatingOverlayPosition.value
-            )
-        }
-    }
-
-    /**
-     * Everything the persistent notification shows, also its re-post key. [snapshot] is the UI
-     * refresh's; without one (first promotion, failed build) it is built here.
-     */
-    private fun persistentNotificationContent(snapshot: WidgetSnapshot?) = PersistentNotificationContent(
-        snapshot = snapshot ?: widgetSnapshotBuilder.buildNow(this),
-        // Coarse ages: exact seconds would change the text, and re-post it, every second.
-        statusLine = repository.serviceStatusLine(coarse = true),
-        faultLabel = repository.usbFault.value?.label(this),
-        protocolUnhealthy = repository.isProtocolUnhealthy()
-    )
-
-    private fun buildPersistentNotification(
-        content: PersistentNotificationContent = persistentNotificationContent(snapshot = null)
-    ): Notification {
-        val snapshot = content.snapshot
-        val faultLabel = content.faultLabel
-        val collapsed = WidgetRemoteViews.forNotificationCollapsed(this, snapshot)
-        val expanded = WidgetRemoteViews.forNotificationExpanded(this, snapshot, content.statusLine)
-        // Custom views hide the content text; the sub text stays visible in the notification header.
-        val summary = buildString {
-            append(WidgetRemoteViews.summaryLine(snapshot))
-            faultLabel?.let { append(" · ").append(it) }
-            if (content.protocolUnhealthy) {
-                append(" · ")
-                append(getString(R.string.notification_protocol_warn))
-            }
-        }
-
-        return NotificationCompat.Builder(this, TpmsApplication.CHANNEL_STATUS)
-            .setContentTitle(getString(R.string.notification_service_running))
-            .setContentText(summary)
-            .setSubText(faultLabel)
-            .setCustomContentView(collapsed)
-            .setCustomBigContentView(expanded)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setSmallIcon(R.drawable.ic_stat_tpms)
-            .setOngoing(true)
-            .setSilent(true)
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    this, 0,
-                    Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
-            )
-            .addAction(
-                android.R.drawable.ic_menu_search,
-                getString(R.string.notification_action_check),
-                PendingIntent.getService(
-                    this, 1,
-                    Intent(this, TpmsMonitorService::class.java).apply { action = ACTION_CHECK_NOW },
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
-            )
-            .build()
-    }
-
-    /** What the persistent notification shows; equal contents look the same. */
-    private data class PersistentNotificationContent(
-        val snapshot: WidgetSnapshot,
-        val statusLine: String,
-        val faultLabel: String?,
-        val protocolUnhealthy: Boolean
-    )
-
     companion object {
         private const val TAG = "TpmsMonitorService"
-        private const val NOTIF_ID = 1001
-        private const val SEARCH_MIN_INTERVAL_MS = 1_000L
-        private const val SEARCH_MAX_INTERVAL_MS = 5_000L
         private const val RESTART_REPORT_WINDOW_MS = 10 * 60_000L
-        private const val UI_MIN_INTERVAL_MS = 1_000L
-        private const val UI_TICK_MS = 30_000L
-        /**
-         * Each beat is a disk write. Beats come only from a UI refresh, so the real gap is 25–30 s (an
-         * idle service refreshes on the 30 s UI tick): three beats still fit in
-         * MonitoringHealthPolicy.SERVICE_HEARTBEAT_STALE_MS (90 s).
-         */
-        private const val HEARTBEAT_INTERVAL_MS = 25_000L
-        private const val WIDGET_REPUSH_MS = 60_000L
-        /** An unchanged persistent notification is still re-posted this often. */
-        private const val NOTIFICATION_REPOST_MS = 60_000L
         private const val WAKE_LOCK_HOLD_MS = 5_000L
 
         const val ACTION_MUTE = "com.tpms.app.action.MUTE"
@@ -885,13 +648,4 @@ class TpmsMonitorService : Service() {
             context.stopService(Intent(context, TpmsMonitorService::class.java))
         }
     }
-}
-
-/** [runCatching] for coroutines: failures are caught, cancellation is rethrown. */
-private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
-    Result.success(block())
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Throwable) {
-    Result.failure(e)
 }
