@@ -55,8 +55,7 @@ fun TpmsTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) {
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = palette.background.toArgb()
-            window.navigationBarColor = palette.background.toArgb()
+            paintSystemBars(window, palette.background.toArgb())
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
         }
@@ -70,4 +69,14 @@ fun TpmsTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) {
             content = content
         )
     }
+}
+
+/**
+ * Bar colours for windows that are not edge-to-edge (embedded in FrontApp) on Android 14 and older;
+ * Android 15+ draws edge-to-edge and ignores them.
+ */
+@Suppress("DEPRECATION")
+private fun paintSystemBars(window: android.view.Window, color: Int) {
+    window.statusBarColor = color
+    window.navigationBarColor = color
 }

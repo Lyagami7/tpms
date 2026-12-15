@@ -11,6 +11,8 @@ object CrashReportFormatter {
         val includeSuppressed: Boolean = true
     )
 
+    // Thread.threadId() replaces getId() only on Java 19 / Android 16; minSdk 28 still needs getId().
+    @Suppress("DEPRECATION")
     fun formatThread(thread: Thread): String =
         "Thread: name=${thread.name}, id=${thread.id}, state=${thread.state}, priority=${thread.priority}"
 
