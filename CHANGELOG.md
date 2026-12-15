@@ -4,6 +4,12 @@ All notable changes to TPMS Monitor. Versions follow the release tags (`vX.Y.Z`)
 
 ## [Unreleased]
 
+## [1.1.7a4] — 2026-12-15
+
+### Project
+- The repository and the monitoring service are split into small tested parts (wheel state, fault and recovery state, snapshot and history writers, slow-leak check, wake signals, search backoff, widget and notification outputs). No change in behaviour; this build is for checking that on head units.
+- New tests for the wake logic (including concurrent wakes), the snapshot pacing, the history writer, the slow-leak check and the recovery state under contention.
+
 ## [1.1.7a3] — 2026-12-14
 
 ### Reliability
