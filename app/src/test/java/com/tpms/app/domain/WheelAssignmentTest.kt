@@ -297,4 +297,18 @@ class WheelAssignmentTest {
         assertEquals(mapOf("FL" to "RR", "RR" to "FL"), entries)
         assertEquals(mapOf("FL" to "RR", "FR" to "FR", "RL" to "RL", "RR" to "FL"), wheels)
     }
+
+    @Test
+    fun slotOf_findsTheWheelOfASensorById() {
+        val wheels = WheelAssignment.assign(
+            seen(aa55("FL"), sensor("A1B2C3")),
+            mapOf("RR" to "A1B2C3"),
+            showSpareWheel = false
+        )
+
+        assertEquals("FL", WheelAssignment.slotOf(wheels, "FL"))
+        assertEquals("RR", WheelAssignment.slotOf(wheels, "A1B2C3"))
+        assertNull(WheelAssignment.slotOf(wheels, "D4E5F6"))
+        assertNull(WheelAssignment.slotOf(emptyMap(), "FL"))
+    }
 }

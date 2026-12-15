@@ -2,7 +2,6 @@ package com.tpms.app.data.repository
 
 import android.hardware.usb.UsbDevice
 import com.tpms.app.data.db.SensorDao
-import com.tpms.app.data.db.SensorReading
 import com.tpms.app.data.diagnostics.DiagnosticsExporter
 import com.tpms.app.data.diagnostics.ServiceHealth
 import com.tpms.app.data.diagnostics.UiBreadcrumbs
@@ -20,26 +19,21 @@ import com.tpms.app.data.usb.protocol.Aa55AuxFrame
 import com.tpms.app.data.usb.protocol.Aa55EmptySlots
 import com.tpms.app.data.usb.toHexPreview
 import com.tpms.app.data.settings.SettingsStore
-import com.tpms.app.domain.AlertRank
 import com.tpms.app.domain.AlertTracker
-import com.tpms.app.domain.CoarseAge
 import com.tpms.app.domain.ConnectionHealthPolicy
-import com.tpms.app.domain.HistoryThrottle
 import com.tpms.app.domain.PressureCalibration
-import com.tpms.app.domain.PressureTemperature
 import com.tpms.app.domain.ReceptionStats
 import com.tpms.app.domain.RecoveryState
 import com.tpms.app.domain.SensorFreshness
+import com.tpms.app.domain.ServiceStatusLine
 import com.tpms.app.domain.SessionOutcome
-import com.tpms.app.domain.SlowLeak
 import com.tpms.app.domain.SpikeGuard
-import com.tpms.app.domain.UsbFault
-import com.tpms.app.domain.UsbPermissionPolicy
 import com.tpms.app.domain.UsbPermissionState
 import com.tpms.app.domain.WheelAssignment
 import com.tpms.app.domain.WheelCrossCheck
 import com.tpms.app.domain.WheelCrossCheck.raise
 import com.tpms.app.domain.WheelLayout
+import com.tpms.app.domain.WheelsState
 import com.tpms.app.domain.model.AlertLevel
 import com.tpms.app.domain.model.AlertType
 import com.tpms.app.domain.model.DongleProtocol
@@ -52,12 +46,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -75,29 +66,24 @@ class TpmsRepository @Inject constructor(
     private val lastKnownSnapshotStore: LastKnownSnapshotStore
 ) {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Last-known snapshot of the wheels: requested under [wheelsLock], written off it. */
+    private val snapshotWriter = SnapshotWriter(lastKnownSnapshotStore, debugLog, repoScope)
+
     private val _state = MutableStateFlow<TpmsState>(TpmsState.Disconnected)
     val state = _state.asStateFlow()
 
-    /**
-     * USB problem the user has to act on, shown in the header and the persistent notification:
-     * the recovery fault and the permission fault merged by [UsbPermissionPolicy.publishedFault].
-     */
-    private val _usbFault = MutableStateFlow<UsbFault?>(null)
-    val usbFault = _usbFault.asStateFlow()
+    /** Recovery and USB permission state and the USB fault they publish (see [FaultStates]). */
+    private val faults = FaultStates { debugLog.warn("Repository", "USB fault: $it") }
 
-    /**
-     * Stuck readers and silent sessions seen by this process; outlives a service instance.
-     * Written only through [updateRecovery] / [decideRecovery] (atomic: loop thread and main thread race).
-     */
-    private val _recovery = MutableStateFlow(RecoveryState())
-    val recovery: RecoveryState get() = _recovery.value
+    /** USB problem the user has to act on, shown in the header and the persistent notification. */
+    val usbFault = faults.usbFault
 
-    /**
-     * USB permission of the dongle in the device list (auto-request bookkeeping + NO_PERMISSION).
-     * Not recovery state: written only through [decideUsbPermission] (service loop, receivers, UI).
-     */
-    private val _usbPermission = MutableStateFlow(UsbPermissionState())
-    val usbPermission: UsbPermissionState get() = _usbPermission.value
+    /** Stuck readers and silent sessions seen by this process; outlives a service instance. */
+    val recovery: RecoveryState get() = faults.recovery
+
+    /** USB permission of the dongle in the device list (auto-request bookkeeping + NO_PERMISSION). */
+    val usbPermission: UsbPermissionState get() = faults.usbPermission
 
     /**
      * Last confirmed reading (alert applied) of every sensor that passed the decoder, by id, whether
@@ -129,8 +115,8 @@ class TpmsRepository @Inject constructor(
     /** Alert history per sensor id (seen sensors only, see [recomputeWheelsLocked]): survives session reopen. */
     private val alertTracker = AlertTracker()
 
-    /** Which wheel readings reach the history database (value or alert changed, else ≤ 1 / min). Under [wheelsLock]. */
-    private val historyThrottle = HistoryThrottle()
+    /** Wheel readings → history database: which are written decided under [wheelsLock], written off it. */
+    private val history = HistoryRecorder(sensorDao, debugLog)
 
     /** Far jumps of AA55/Deelife readings wait for confirmation; spikes mark a sensor faulty. Reset per session. Under [wheelsLock]. */
     private val spikeGuard = SpikeGuard()
@@ -141,23 +127,11 @@ class TpmsRepository @Inject constructor(
      */
     private val receptionStats = ReceptionStats()
 
-    /** Slow leaks found by the last check: sensor id → its pressure (reference temperature) then. Under [wheelsLock]. */
-    private val slowLeaks = HashMap<String, Float>()
-
-    /** The session whose slow-leak check has run (once per session). Under [wheelsLock]. */
-    private var slowLeakCheckedFor: DongleSession? = null
-
-    /** Latest snapshot write (empty wheels = clear); conflated, written by one collector in order. */
-    private val snapshotWrites = MutableStateFlow<SnapshotWrite?>(null)
     @Volatile
     private var activeSession: DongleSession? = null
 
     @Volatile
     private var lastFrameAtMs: Long = 0L
-
-    /** Wall time of the last history prune; 0 = not yet in this process, so the first insert prunes. */
-    @Volatile
-    private var lastHistoryPruneAtMs: Long = 0L
 
     @Volatile
     private var lastValidFrameAtMs: Long = 0L
@@ -196,6 +170,9 @@ class TpmsRepository @Inject constructor(
      */
     private val wheelsLock = Any()
 
+    /** Slow leaks found once per session, kept until inflated. Under [wheelsLock]. */
+    private val slowLeaks = SlowLeakMonitor(sensorDao, debugLog, repoScope, wheelsLock)
+
     /**
      * Innermost lock: only [updateState] takes it, and takes no other lock inside. Declared before
      * `init`, whose coroutines may already publish a state.
@@ -211,28 +188,6 @@ class TpmsRepository @Inject constructor(
             // Mapping and spare toggle re-place the wheels at once, from the last readings.
             combine(settingsStore.wheelMapping, settingsStore.showSpareWheel) { _, _ -> }
                 .collect { republishWheels("settings changed") }
-        }
-        repoScope.launch {
-            snapshotWrites.filterNotNull().collect { write ->
-                val written = runCatching {
-                    if (write.wheels.isEmpty()) {
-                        lastKnownSnapshotStore.clear()
-                    } else {
-                        lastKnownSnapshotStore.save(write.wheels, write.protocol, write.savedAtMs)
-                    }
-                }.onFailure { debugLog.warn("Repository", "Snapshot write failed: ${it.message}") }.isSuccess
-                // Each write rewrites a file: a streaming receiver would otherwise write every few
-                // seconds. After a successful write, steady repeats (same wheels, same alerts) wait up
-                // to SNAPSHOT_MIN_INTERVAL_MS and only the newest of them is written. A clear (no wheel
-                // left) or a change of the wheels' sensors or alerts is written at once: FYT may kill
-                // the process right after ACC off. After a failed write the next request is tried at once.
-                if (written && write.wheels.isNotEmpty()) {
-                    val key = write.alertKey()
-                    withTimeoutOrNull(SNAPSHOT_MIN_INTERVAL_MS) {
-                        snapshotWrites.first { it != null && (it.wheels.isEmpty() || it.alertKey() != key) }
-                    }
-                }
-            }
         }
     }
 
@@ -380,81 +335,35 @@ class TpmsRepository @Inject constructor(
 
     /**
      * One-line service status for the diagnostic report (exact ages) and, [coarse], for the
-     * persistent notification: ages as [CoarseAge] and no poll count, so the line changes only every
-     * ten seconds or more and the notification is not re-posted every second.
+     * persistent notification ([ServiceStatusLine]; the health part has no poll count then).
      */
     fun serviceStatusLine(coarse: Boolean = false): String {
-        val protocol = activeProtocol()?.displayName ?: "no protocol"
-        val dongle = activeSession?.vidPid ?: "no dongle"
-        fun age(seconds: Long): String = if (coarse) CoarseAge.format(seconds) else "${seconds}s"
-        val frameAge = ageSeconds(lastFrameAtMs)?.let { "${age(it)} ago" } ?: "never"
-        val validAge = ageSeconds(lastValidFrameAtMs)?.let { "${age(it)} ago" } ?: "never"
-        val stateLabel = when (_state.value) {
-            is TpmsState.Disconnected -> if (isReconnecting) "reconnecting" else "disconnected"
-            is TpmsState.Connecting -> "connecting"
-            is TpmsState.Connected -> "connected"
-            is TpmsState.Alert -> "alert"
-        }
-        val protocolWarn = if (isProtocolUnhealthy()) " protocol_warn" else ""
-        val health = serviceHealth.healthLine(
-            frameAgeSec = ageSeconds(lastValidFrameAtMs),
+        val validAgeSec = ageSeconds(lastValidFrameAtMs)
+        val protocolUnhealthy = isProtocolUnhealthy()
+        return ServiceStatusLine.format(
+            state = _state.value,
             isReconnecting = isReconnecting,
-            protocolUnhealthy = isProtocolUnhealthy(),
+            protocol = activeProtocol()?.displayName,
+            dongle = activeSession?.vidPid,
+            frameAgeSec = ageSeconds(lastFrameAtMs),
+            validAgeSec = validAgeSec,
+            protocolUnhealthy = protocolUnhealthy,
+            lastScreen = uiBreadcrumbs.lastScreen,
+            health = serviceHealth.healthLine(validAgeSec, isReconnecting, protocolUnhealthy, coarse),
             coarse = coarse
         )
-        return "$stateLabel · $protocol · $dongle · frame $frameAge · valid $validAge$protocolWarn · screen ${uiBreadcrumbs.lastScreen} · $health"
     }
 
     /** Atomically replaces the recovery state with [transform] of it; [transform] must be pure (it may be retried). */
-    fun updateRecovery(transform: (RecoveryState) -> RecoveryState): RecoveryState =
-        decideRecovery(transform) { it }
+    fun updateRecovery(transform: (RecoveryState) -> RecoveryState): RecoveryState = faults.updateRecovery(transform)
 
-    /**
-     * Atomically applies the pure [decide] to the current recovery state and stores [stateOf] its
-     * result. [decide] is retried if another writer got in first, so the returned decision is always
-     * the one computed from the state it replaced.
-     */
-    fun <D> decideRecovery(decide: (RecoveryState) -> D, stateOf: (D) -> RecoveryState): D {
-        while (true) {
-            val current = _recovery.value
-            val decision = decide(current)
-            val next = stateOf(decision)
-            if (_recovery.compareAndSet(current, next)) {
-                publishUsbFault()
-                return decision
-            }
-        }
-    }
+    /** See [FaultStates.decideRecovery]: the returned decision is the one computed from the state it replaced. */
+    fun <D> decideRecovery(decide: (RecoveryState) -> D, stateOf: (D) -> RecoveryState): D =
+        faults.decideRecovery(decide, stateOf)
 
-    /**
-     * Atomically applies the pure [decide] to the current USB permission state and stores [stateOf]
-     * its result; retried like [decideRecovery], so each request decision is made exactly once.
-     */
-    fun <D> decideUsbPermission(decide: (UsbPermissionState) -> D, stateOf: (D) -> UsbPermissionState): D {
-        while (true) {
-            val current = _usbPermission.value
-            val decision = decide(current)
-            if (_usbPermission.compareAndSet(current, stateOf(decision))) {
-                publishUsbFault()
-                return decision
-            }
-        }
-    }
-
-    /**
-     * Brings [usbFault] in line with the current recovery and permission state. Loops until they
-     * agree, so a writer that publishes after a newer write still ends on the newest fault, not its own.
-     */
-    private fun publishUsbFault() {
-        while (true) {
-            val fault = UsbPermissionPolicy.publishedFault(_recovery.value.fault, _usbPermission.value.fault)
-            val published = _usbFault.value
-            if (published == fault) return
-            if (_usbFault.compareAndSet(published, fault)) {
-                fault?.let { debugLog.warn("Repository", "USB fault: $it") }
-            }
-        }
-    }
+    /** See [FaultStates.decideUsbPermission]: each request decision is made exactly once. */
+    fun <D> decideUsbPermission(decide: (UsbPermissionState) -> D, stateOf: (D) -> UsbPermissionState): D =
+        faults.decideUsbPermission(decide, stateOf)
 
     /** Seconds since [atMs]; null when it is not set (0). */
     private fun ageSeconds(atMs: Long): Long? =
@@ -632,8 +541,8 @@ class TpmsRepository @Inject constructor(
         alertTracker.clear()
         // Per-sensor memory goes with the sensors it describes.
         receptionStats.forgetSensors()
-        historyThrottle.retain(emptySet())
-        slowLeaks.clear()
+        history.retain(emptySet())
+        slowLeaks.clearLocked()
         _seenSensors.value = emptyMap()
         _aa55EmptySlots.value = emptySet()
         _wheels.value = emptyMap()
@@ -698,34 +607,13 @@ class TpmsRepository @Inject constructor(
         try {
             val toWrite = synchronized(wheelsLock) {
                 if (activeSession !== session) return
-                placeReadingLocked(reading)?.takeIf { historyThrottle.shouldWrite(it) }
+                placeReadingLocked(reading)?.takeIf { history.shouldRecord(it) }
             } ?: return
-            try {
-                sensorDao.insert(toWrite.toReading())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                debugLog.warn("Repository", "DB insert failed: ${e.message}")
-            }
-            pruneHistoryIfDue()
+            history.record(toWrite)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             debugLog.warn("Repository", "applySensorUpdate failed: ${e.message}")
-        }
-    }
-
-    /** Keeps [SensorDao] bounded: drops readings older than [HISTORY_RETENTION_MS], at most once per [HISTORY_PRUNE_INTERVAL_MS]. */
-    private suspend fun pruneHistoryIfDue() {
-        val now = System.currentTimeMillis()
-        if (now - lastHistoryPruneAtMs in 0 until HISTORY_PRUNE_INTERVAL_MS) return
-        lastHistoryPruneAtMs = now
-        try {
-            sensorDao.deleteOlderThan(now - HISTORY_RETENTION_MS)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            debugLog.warn("Repository", "DB prune failed: ${e.message}")
         }
     }
 
@@ -742,7 +630,7 @@ class TpmsRepository @Inject constructor(
         val calibrated = PressureCalibration.apply(reading, settingsStore.pressureOffsets.value[reading.id] ?: 0f)
         // A repeating receiver repeats a bad transmission too: a far jump waits for confirmation.
         val confirmed = if (streaming) spikeGuard.offer(calibrated, previous) ?: return null else calibrated
-        val valueSinceMs = valueSince(confirmed, previous)
+        val valueSinceMs = ReceptionStats.valueSince(confirmed, previous)
         val heard = !streaming || valueSinceMs == confirmed.timestamp
         receptionStats.countFrame(confirmed.label.ifBlank { confirmed.id }, changed = valueSinceMs == confirmed.timestamp)
         val corrected = confirmed.copy(
@@ -757,22 +645,13 @@ class TpmsRepository @Inject constructor(
         val afterIds = _wheels.value.values.mapTo(HashSet()) { it.id }
         // A sensor off the wheels only waits for a mapping: no state, alert, history or snapshot.
         if (sensor.id !in afterIds) return null
-        checkSlowLeaksOnceLocked()
+        activeSession?.let { slowLeaks.checkOnceLocked(it, _wheels.value) }
         // Live data ends the snapshot state atomically with publishing the reading (see wheelsLock).
         restoredFromSnapshot = false
         lastLiveDataAtMs = sensor.timestamp
         refreshConnectionStateLocked(sensor.timestamp)
         requestSnapshotWriteLocked()
         return sensor
-    }
-
-    /** Since when [reading]'s value is unchanged, carried over from [previous] while it stays the same. */
-    private fun valueSince(reading: TireSensor, previous: TireSensor?): Long {
-        if (previous == null) return reading.timestamp
-        val same = previous.rawPressureKpa == reading.rawPressureKpa &&
-            previous.temperatureCelsius == reading.temperatureCelsius &&
-            previous.flags == reading.flags
-        return if (same) previous.valueSinceMs.takeIf { it > 0L } ?: previous.timestamp else reading.timestamp
     }
 
     /**
@@ -796,57 +675,14 @@ class TpmsRepository @Inject constructor(
 
     /** Alerts kept for the session: a sensor that sent spikes, a slow leak (until inflated). */
     private fun sessionAlertsLocked(sensor: TireSensor): TireSensor {
-        var checked = sensor
-        if (spikeGuard.isFaulty(checked.id)) checked = checked.raise(AlertType.SENSOR_FAULTY, AlertLevel.ATTENTION)
-        slowLeaks[checked.id]?.let { foundKpa ->
-            val nowKpa = PressureTemperature.atReference(checked.pressureKpa, checked.temperatureCelsius)
-            if (SlowLeak.refilled(foundKpa, nowKpa)) {
-                slowLeaks.remove(checked.id)
-                debugLog.info("Repository", "Slow leak cleared (inflated): ${checked.id}")
-            } else {
-                checked = checked.raise(AlertType.SLOW_LEAK, AlertLevel.ATTENTION)
-            }
-        }
-        return checked
-    }
-
-    /**
-     * Once per session, when at least three road wheels have been read live: compares each wheel's
-     * pressure with its readings of a few days ago ([SlowLeak]). Reads the database off the lock.
-     */
-    private fun checkSlowLeaksOnceLocked() {
-        val session = activeSession ?: return
-        if (slowLeakCheckedFor === session) return
-        val road = _wheels.value.filterKeys { it != WheelLayout.SPARE_SLOT }.values
-            .filter { it.timestamp >= session.openedAtMs && it.alertType != AlertType.SENSOR_LOST }
-        if (road.size < 3) return
-        slowLeakCheckedFor = session
-        val now = System.currentTimeMillis()
-        repoScope.launch {
-            try {
-                val spans = road.associate { wheel ->
-                    val rows = sensorDao.readingsBetween(wheel.id, now - SlowLeak.LOOKBACK_MS, now - SlowLeak.MIN_AGE_MS, SlowLeak.REFERENCE_READINGS)
-                    val then = SlowLeak.reference(rows.map { PressureTemperature.atReference(it.pressureKpa, it.temperatureCelsius) })
-                    wheel.id to SlowLeak.Span(then, PressureTemperature.atReference(wheel.pressureKpa, wheel.temperatureCelsius))
-                }
-                val found = SlowLeak.find(spans)
-                synchronized(wheelsLock) {
-                    slowLeaks.keys.retainAll(found)
-                    found.forEach { id -> slowLeaks.getOrPut(id) { spans.getValue(id).nowKpa } }
-                }
-                val known = spans.count { it.value.thenKpa.isFinite() }
-                debugLog.info("Repository", "Slow-leak check: $known wheels with history, leaking: ${found.ifEmpty { setOf("none") }.joinToString()}")
-            } catch (e: Exception) {
-                debugLog.warn("Repository", "Slow-leak check failed: ${e.message}")
-            }
-        }
+        val checked = if (spikeGuard.isFaulty(sensor.id)) sensor.raise(AlertType.SENSOR_FAULTY, AlertLevel.ATTENTION) else sensor
+        return slowLeaks.applyLocked(checked)
     }
 
     /** [sensor] with [WheelCrossCheck] applied against the current wheels. Caller holds [wheelsLock]. */
     private fun crossCheckLocked(sensor: TireSensor, previous: TireSensor?, streaming: Boolean, now: Long): TireSensor {
         val wheels = _wheels.value
-        val slot = wheels.entries.firstOrNull { it.value.id == sensor.id }?.key
-        return WheelCrossCheck.apply(sensor, slot, wheels, previous, streaming, now)
+        return WheelCrossCheck.apply(sensor, WheelAssignment.slotOf(wheels, sensor.id), wheels, previous, streaming, now)
     }
 
     /**
@@ -933,8 +769,8 @@ class TpmsRepository @Inject constructor(
             if (kept.size != _seenSensors.value.size) _seenSensors.value = kept
             alertTracker.retain(kept.keys)
             receptionStats.retainSensors(kept.keys)
-            historyThrottle.retain(kept.keys)
-            slowLeaks.keys.retainAll(kept.keys)
+            history.retain(kept.keys)
+            slowLeaks.retainLocked(kept.keys)
         }
         _wheels.value = wheels
         return before
@@ -974,49 +810,30 @@ class TpmsRepository @Inject constructor(
     /** Publishes Connected / Alert from [wheels] (slot order). Caller holds [wheelsLock]. */
     private fun refreshConnectionStateLocked(timestamp: Long) {
         try {
-            val sensorList = _wheels.value.values.toList()
-            if (sensorList.isEmpty()) {
+            val wheels = _wheels.value
+            if (wheels.isEmpty()) {
                 // No wheel left (settings change): an alert must not outlive its sensor's wheel.
                 if (_state.value is TpmsState.Alert) updateState(TpmsState.Connected(emptyList(), timestamp))
                 return
             }
-
-            // The worst alert by level, then type (AlertRank); ties keep slot order.
-            val alerting = sensorList.filter { it.isAlert }.maxWithOrNull { a, b ->
-                AlertRank.compare(
-                    a.alertType!! to (a.alertLevel ?: AlertLevel.ATTENTION),
-                    b.alertType!! to (b.alertLevel ?: AlertLevel.ATTENTION)
-                )
-            }
-            val newState = if (alerting != null && alerting.alertType != null) {
-                TpmsState.Alert(
-                    sensor = alerting,
-                    type = alerting.alertType,
-                    previousState = TpmsState.Connected(sensorList, timestamp)
-                )
-            } else {
-                TpmsState.Connected(sensorList, timestamp)
-            }
-            updateState(newState)
+            updateState(WheelsState.of(wheels, timestamp))
         } catch (e: Exception) {
             debugLog.warn("Repository", "refreshConnectionState failed: ${e.message}")
         }
     }
 
     /**
-     * Queues a snapshot of the current wheels (sensors off the wheels never reach it); no wheel left
-     * clears the stored snapshot. Saved with the time the data was last confirmed live, so a re-save
-     * after a settings change does not make old data look fresh. Caller holds [wheelsLock], so the
-     * latest request always reflects the latest wheels.
+     * Queues a snapshot of the current wheels (no wheel left clears it), saved with the time the data
+     * was last confirmed live. Caller holds [wheelsLock], so the latest request always reflects the
+     * latest wheels; the request does not block.
      */
     private fun requestSnapshotWriteLocked() {
-        snapshotWrites.value = SnapshotWrite(
-            wheels = _wheels.value.values.associateBy { it.id },
+        snapshotWriter.request(
+            wheels = _wheels.value,
             protocol = lastSessionProtocol,
             savedAtMs = lastLiveDataAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
         )
     }
-
 
     private fun sensorSummary(sensor: TireSensor): String = runCatching {
         val pressure = if (sensor.pressureKpa.isFinite()) "%.0f".format(sensor.pressureKpa) else "?"
@@ -1027,39 +844,11 @@ class TpmsRepository @Inject constructor(
         "${sensor.label} (unreadable)"
     }
 
-    private fun TireSensor.toReading() = SensorReading(
-        sensorId = id,
-        pressureKpa = pressureKpa,
-        temperatureCelsius = temperatureCelsius,
-        batteryPercent = batteryPercent,
-        alertType = alertType?.name,
-        timestamp = timestamp
-    )
-
-    /** One pending write of the last-known snapshot; empty [wheels] clears it. */
-    private data class SnapshotWrite(
-        val wheels: Map<String, TireSensor>,
-        val protocol: DongleProtocol?,
-        val savedAtMs: Long
-    ) {
-        /**
-         * Which sensors are on the wheels and what alert each has: a change is written without delay.
-         * Computed by the snapshot writer, not under [wheelsLock] where the request is made.
-         */
-        fun alertKey(): Set<Triple<String, AlertType?, AlertLevel?>> =
-            wheels.values.mapTo(HashSet()) { Triple(it.id, it.alertType, it.alertLevel) }
-    }
-
     companion object {
         private const val RAW_TAG = "TPMS_RAW"
         /** Upper bound on how long one consumer iteration waits for data. */
         private const val RECEIVE_TICK_MS = 1_000L
         /** How often the wheels are cross-checked for silent / frozen sensors. */
         private const val CROSS_CHECK_INTERVAL_MS = 5_000L
-        /** Sensor history kept in the database; older readings are deleted. */
-        private const val HISTORY_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
-        private const val HISTORY_PRUNE_INTERVAL_MS = 60L * 60 * 1000
-        /** Least gap between two last-known snapshot writes of unchanged wheels and alerts (changes and clears are written at once). */
-        private const val SNAPSHOT_MIN_INTERVAL_MS = 15_000L
     }
 }

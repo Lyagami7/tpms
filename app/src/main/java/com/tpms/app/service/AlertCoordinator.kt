@@ -11,6 +11,7 @@ import com.tpms.app.data.settings.SettingsStore
 import com.tpms.app.domain.AlertPresentation
 import com.tpms.app.domain.AlertPresentation.Entry
 import com.tpms.app.domain.PressureTemperature
+import com.tpms.app.domain.WheelAssignment
 import com.tpms.app.domain.WheelLayout
 import com.tpms.app.domain.model.AlertLevel
 import com.tpms.app.domain.model.AlertType
@@ -311,19 +312,20 @@ class AlertCoordinator @Inject constructor(
 
     /** Row of an alert that cleared while its window was open: the wheel, "в норме". */
     private fun resolvedRow(key: String): AlertOverlayController.Row {
-        val placed = repository.wheels.value.entries.firstOrNull { it.value.id == key }
+        val wheels = repository.wheels.value
+        val slot = WheelAssignment.slotOf(wheels, key)
         val unit = settingsStore.pressureUnit.value
         val title = when {
             key == AlertPresentation.MONITORING_KEY -> context.getString(R.string.alert_monitoring_title)
-            placed != null -> wheelPositionLabel(context, placed.key)
+            slot != null -> wheelPositionLabel(context, slot)
             else -> key
         }
         return AlertOverlayController.Row(
             key = key,
-            slot = placed?.key,
+            slot = slot,
             title = title,
             subtitle = context.getString(R.string.alert_window_resolved),
-            value = placed?.value?.takeIf { it.pressureKpa.isFinite() }?.let {
+            value = slot?.let { wheels[it] }?.takeIf { it.pressureKpa.isFinite() }?.let {
                 "${unit.formatFromKpa(it.pressureKpa)} ${unit.localizedLabel(context)}"
             },
             detail = null,
@@ -347,8 +349,9 @@ class AlertCoordinator @Inject constructor(
                 fault = entry.level == AlertLevel.FAULT
             )
         }
-        val placed = repository.wheels.value.entries.firstOrNull { it.value.id == entry.key }
-        val sensor = placed?.value
+        val wheels = repository.wheels.value
+        val slot = WheelAssignment.slotOf(wheels, entry.key)
+        val sensor = slot?.let { wheels[it] }
         val type = entry.type ?: AlertType.SENSOR_LOST
         val unit = settingsStore.pressureUnit.value
         val unitLabel = unit.localizedLabel(context)
@@ -360,15 +363,15 @@ class AlertCoordinator @Inject constructor(
                 context.getString(R.string.alert_window_drop_format, "${unit.formatFromKpa(it)} $unitLabel")
             }
             // Lower than the other wheel of the axle: show that wheel's pressure next to it.
-            AlertType.AXLE_GAP -> placed?.key?.let { AXLE_MATES[it] }?.let { repository.wheels.value[it] }
+            AlertType.AXLE_GAP -> slot?.let { AXLE_MATES[it] }?.let { wheels[it] }
                 ?.takeIf { it.pressureKpa.isFinite() }
                 ?.let { mate -> context.getString(R.string.alert_window_mate_format, "${unit.formatFromKpa(mate.pressureKpa)} $unitLabel") }
             else -> null
         }
         return AlertOverlayController.Row(
             key = entry.key,
-            slot = placed?.key,
-            title = placed?.key?.let { wheelPositionLabel(context, it) } ?: sensor?.label.orEmpty().ifBlank { entry.key },
+            slot = slot,
+            title = slot?.let { wheelPositionLabel(context, it) } ?: sensor?.label.orEmpty().ifBlank { entry.key },
             subtitle = type.cardLabel(context),
             value = value,
             detail = detail,

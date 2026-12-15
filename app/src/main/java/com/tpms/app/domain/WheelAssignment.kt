@@ -62,6 +62,10 @@ object WheelAssignment {
         return result
     }
 
+    /** Slot of the wheel [sensorId] sits on in [wheels] (slot → sensor, as [assign] returns), or null when it is on none. */
+    fun slotOf(wheels: Map<String, TireSensor>, sensorId: String): String? =
+        wheels.entries.firstOrNull { it.value.id == sensorId }?.key
+
     /**
      * Bounds the seen-sensor list: keeps sensors on a wheel ([wheels], slot → sensor), sensors mapped to
      * any slot (the hidden spare included) and sensors read within [maxAgeMs] of [now]; drops the rest

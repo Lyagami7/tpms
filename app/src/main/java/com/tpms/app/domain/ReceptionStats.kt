@@ -1,5 +1,7 @@
 package com.tpms.app.domain
 
+import com.tpms.app.domain.model.TireSensor
+
 /**
  * Reception bookkeeping of the readings that reach the repository:
  * - per sensor, the last times it was heard → [heardInterval] (`TireSensor.intervalMs`);
@@ -94,6 +96,19 @@ class ReceptionStats {
     }
 
     companion object {
+        /**
+         * Since when [reading]'s value (pressure as reported, temperature, flags) is unchanged: carried
+         * over from [previous] while it stays the same (its [TireSensor.timestamp] when it has no
+         * [TireSensor.valueSinceMs] yet), else [reading]'s own time.
+         */
+        fun valueSince(reading: TireSensor, previous: TireSensor?): Long {
+            if (previous == null) return reading.timestamp
+            val same = previous.rawPressureKpa == reading.rawPressureKpa &&
+                previous.temperatureCelsius == reading.temperatureCelsius &&
+                previous.flags == reading.flags
+            return if (same) previous.valueSinceMs.takeIf { it > 0L } ?: previous.timestamp else reading.timestamp
+        }
+
         private const val HEARD_TIMES_KEPT = 9
         private const val ARRIVAL_GAPS_KEPT = 40
         private const val MIN_ARRIVAL_GAPS = 8

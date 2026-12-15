@@ -1,5 +1,7 @@
 package com.tpms.app.domain
 
+import com.tpms.app.domain.model.SensorFlags
+import com.tpms.app.domain.model.TireSensor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -124,5 +126,44 @@ class ReceptionStatsTest {
         stats.startSession(openedAtMs = 100_000L)
         assertNull(stats.takeStatsIfDue(159_999L))
         assertEquals("", stats.takeStatsIfDue(160_000L))
+    }
+
+    private fun reading(
+        at: Long,
+        pressure: Float = 230f,
+        temp: Float = 20f,
+        offset: Float = 0f,
+        flags: SensorFlags = SensorFlags.NONE,
+        valueSince: Long = 0L
+    ) = TireSensor(
+        id = "A", pressureKpa = pressure + offset, temperatureCelsius = temp, batteryPercent = null,
+        alertType = null, timestamp = at, flags = flags, pressureOffsetKpa = offset, valueSinceMs = valueSince
+    )
+
+    @Test
+    fun valueSinceIsTheReadingsTimeWithoutAPreviousOne() {
+        assertEquals(5_000L, ReceptionStats.valueSince(reading(at = 5_000L), null))
+    }
+
+    @Test
+    fun anUnchangedValueKeepsThePreviousSince() {
+        assertEquals(1_000L, ReceptionStats.valueSince(reading(at = 5_000L), reading(at = 3_000L, valueSince = 1_000L)))
+        // Previous without a since yet: its own time stands in.
+        assertEquals(3_000L, ReceptionStats.valueSince(reading(at = 5_000L), reading(at = 3_000L)))
+    }
+
+    @Test
+    fun aChangedPressureTemperatureOrFlagsStartsOver() {
+        val previous = reading(at = 3_000L, valueSince = 1_000L)
+        assertEquals(5_000L, ReceptionStats.valueSince(reading(at = 5_000L, pressure = 229f), previous))
+        assertEquals(5_000L, ReceptionStats.valueSince(reading(at = 5_000L, temp = 21f), previous))
+        assertEquals(5_000L, ReceptionStats.valueSince(reading(at = 5_000L, flags = SensorFlags(leak = true)), previous))
+    }
+
+    @Test
+    fun valueSinceComparesThePressureAsReported() {
+        // A changed calibration offset is no new value from the sensor.
+        val previous = reading(at = 3_000L, valueSince = 1_000L)
+        assertEquals(1_000L, ReceptionStats.valueSince(reading(at = 5_000L, offset = 10f), previous))
     }
 }

@@ -12,6 +12,7 @@ core = "1.15.0"
 activity-compose = "1.9.3"
 turbine = "1.2.0"
 mockk = "1.13.14"
+coroutines = "1.9.0"
 junit = "4.13.2"
 espresso = "3.6.1"
 ext-junit = "1.2.1"
@@ -52,6 +53,7 @@ lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-
 
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "ext-junit" }
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
