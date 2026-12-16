@@ -40,7 +40,7 @@
     <string name="label_connecting">Menghubungkan…</string>
     <string name="label_monitoring">Memantau</string>
     <string name="label_alert">Alarm</string>
-    <string name="label_warning">Perhatian</string>
+    <string name="label_warning">Peringatan</string>
     <string name="label_lost">HILANG</string>
     <string name="value_em_dash">—</string>
     <string name="value_no_data_pressure">-- %1$s</string>
@@ -50,8 +50,8 @@
     <string name="alert_short_high">TINGGI</string>
     <string name="alert_short_lost">HILANG</string>
     <string name="alert_short_high_temp">PANAS</string>
-    <string name="alert_short_low_battery">BATERAI</string>
-    <string name="alert_short_drop">BOCOR</string>
+    <string name="alert_short_low_battery">BAT. LEMAH</string>
+    <string name="alert_short_drop">TURUN</string>
     <string name="widget_no_data">Tidak ada data sensor</string>
     <string name="widget_description">Panel TPMS (mobil dilihat dari atas)</string>
     <string name="widget_car_content_description">Mobil dilihat dari atas</string>
@@ -170,7 +170,7 @@
     <string name="alert_card_high">Tekanan tinggi</string>
     <string name="alert_card_lost">Sensor tidak merespons</string>
     <string name="alert_card_high_temp">Ban terlalu panas</string>
-    <string name="alert_card_low_battery">Baterai sensor</string>
+    <string name="alert_card_low_battery">Baterai sensor lemah</string>
     <string name="alert_card_drop">Tekanan turun cepat</string>
     <string name="cd_decrease">Kurangi</string>
     <string name="cd_increase">Tambah</string>
@@ -367,7 +367,7 @@
     <string name="alert_advice_slow_leak">Minggu ini kehilangan udara jauh lebih banyak dari yang lain — periksa apakah ada paku</string>
     <string name="alert_advice_hot_wheel">Mungkin rem menyeret atau bantalan rusak — periksa di pemberhentian berikutnya</string>
     <string name="alert_advice_sensor_faulty">Pembacaan melompat lalu kembali — sensor atau baterainya rusak</string>
-    <string name="alert_advice_lost_fault">Tekanan turun sebelum sensor berhenti — berhenti dan periksa ban</string>
+    <string name="alert_advice_lost_fault">Tekanan turun sebelum sinyal sensor hilang — berhenti dan periksa ban</string>
     <string name="alert_window_do_not_repeat">Jangan ulangi</string>
     <string name="alert_window_mate_format">roda lain %1$s</string>
     <string name="alert_banner_cold_hint">Rendah merata di semua roda — kemungkinan karena dingin. Pompa sampai tekanan yang disarankan</string>
